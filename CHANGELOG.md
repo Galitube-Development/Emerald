@@ -20,6 +20,11 @@ with notes from `## Unreleased`.
 - Only notes (`.md`) sync now. Pictures and other files stay on the computer they are on; nothing that was already synced is deleted. Update all your devices together with the server: an older Emerald stops with a sync error when it tries to upload another kind of file
 - Android: swipe sideways on the home screen to change tabs, and swipe right in a note to go back to your notes. Swiping over a wide table or code block scrolls it instead of leaving the note
 - Android: sliding your finger after a long press on a note no longer moves it to the Trash
+- More kinds of lists: bullets (•), dashes (–), arrows (›) and numbered lists (1. 2. 3.). On the computer, right-click in the editor › **List style**, use the command palette, or type `/` at the start of a line (with the Slash commands plugin on); on Android, tap **List** above the keyboard. It changes the line you're on or all selected lines; pick the same kind again to turn the list off
+- Lists written with `*` now show dashes and lists written with `+` show arrows, in the preview on the computer and in the editor on Android; lists written with `-` keep their dots. The text of your notes doesn't change
+- On the computer, a right-click on selected text in the editor keeps the selection, so **Copy link to selected text** works from the menu
+- On the computer, pressing Enter after a task in a numbered or arrow list starts the next task with an empty checkbox
+- Android: typing in long notes and moving the cursor is smoother, and the graph stops redrawing once it has settled
 
 ## 2.5.0
 
