@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::iter::Peekable;
 use std::ops::Range;
 
@@ -82,6 +83,8 @@ pub struct CommonMarkViewerInternal {
     checkbox_events: Vec<CheckboxClickEvent>,
     /// Emerald: the marker of the item just started, drawn with the next event.
     pending_marker: Option<crate::Marker>,
+    /// Emerald: the bullet character of each unnumbered item, by where the item starts.
+    bullets: HashMap<usize, u8>,
     /// Emerald: nothing has been laid out yet.
     at_start: bool,
 }
@@ -108,6 +111,7 @@ impl CommonMarkViewerInternal {
             is_blockquote: false,
             checkbox_events: Vec::new(),
             pending_marker: None,
+            bullets: HashMap::new(),
             at_start: true,
         }
     }
@@ -194,6 +198,21 @@ fn lift_numbered_tasks<'a>(
     out
 }
 
+/// Emerald: the bullet character (`-`, `*` or `+`) of each item, by where the item starts.
+fn item_bullets(
+    text: &str,
+    events: &[(pulldown_cmark::Event<'_>, Range<usize>)],
+) -> HashMap<usize, u8> {
+    events
+        .iter()
+        .filter(|(e, _)| matches!(e, pulldown_cmark::Event::Start(pulldown_cmark::Tag::Item)))
+        .filter_map(|(_, span)| {
+            let item = text.get(span.clone())?.trim_start();
+            Some((span.start, *item.as_bytes().first()?))
+        })
+        .collect()
+}
+
 impl CommonMarkViewerInternal {
     /// Be aware that this acquires egui::Context internally.
     /// If split Id is provided then split points will be populated
@@ -213,7 +232,9 @@ impl CommonMarkViewerInternal {
             let height = ui.text_style_height(&TextStyle::Body);
             ui.set_row_height(height);
 
-            let mut events = parse_events(text, options.math_fn.is_some())
+            let events = parse_events(text, options.math_fn.is_some());
+            self.bullets = item_bullets(text, &events);
+            let mut events = events
                 .into_iter()
                 .enumerate()
                 .peekable();
@@ -285,6 +306,7 @@ impl CommonMarkViewerInternal {
         };
 
         let events = parse_events(text, options.math_fn.is_some());
+        self.bullets = item_bullets(text, &events);
 
         let num_rows = events.len();
 
@@ -595,6 +617,11 @@ impl CommonMarkViewerInternal {
                 // Emerald: no blank line above a heading at the very top.
                 self.text_style.heading = Some(level as u8 - 1);
             }
+            pulldown_cmark::Event::Start(pulldown_cmark::Tag::Item) => {
+                let bullet = self.bullets.get(&src_span.start).copied().unwrap_or(b'-');
+                self.is_list_item = true;
+                self.pending_marker = Some(self.list.start_item(ui, options, bullet));
+            }
             pulldown_cmark::Event::Start(tag) => self.start_tag(ui, tag, options),
             pulldown_cmark::Event::End(tag) => self.end_tag(ui, tag, cache, options, max_width),
             pulldown_cmark::Event::Text(text) => {
@@ -726,10 +753,8 @@ impl CommonMarkViewerInternal {
                 self.line.should_end_newline = false;
             }
 
-            pulldown_cmark::Tag::Item => {
-                self.is_list_item = true;
-                self.pending_marker = Some(self.list.start_item(ui, options));
-            }
+            // Emerald: handled in `event`, which knows where the item starts.
+            pulldown_cmark::Tag::Item => {}
 
             pulldown_cmark::Tag::FootnoteDefinition(note) => {
                 self.line.try_insert_start(ui);
@@ -921,5 +946,18 @@ mod tests {
     fn real_nested_ordered_list_is_left_alone() {
         let s = shape("- a\n  1. b\n- [ ] c\n  1. d\n");
         assert_eq!(s.iter().filter(|e| e.starts_with("List(Some")).count(), 2, "{s:?}");
+    }
+
+    #[test]
+    fn every_item_knows_its_bullet() {
+        let md = "- a\n  * b\n    + c\n\ntext\n\n> * quoted\n\n1. one\n   + [ ] task\n";
+        let events = super::parse_events(md, false);
+        let bullets = super::item_bullets(md, &events);
+        let found: String = events
+            .iter()
+            .filter(|(e, _)| matches!(e, Event::Start(Tag::Item)))
+            .map(|(_, span)| bullets[&span.start] as char)
+            .collect();
+        assert_eq!(found, "-*+*1+");
     }
 }

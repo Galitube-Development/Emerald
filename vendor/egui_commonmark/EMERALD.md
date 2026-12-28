@@ -9,6 +9,8 @@ in Emerald's `Cargo.toml`. Every change is marked with an `Emerald:` comment:
 - `src/parsers/pulldown.rs`: the marker is drawn with the event after the item starts (a
   `TaskListMarker` means a task), the checkbox gets the same gap as a bullet, and a heading
   that is the very first thing gets no blank line above it.
+- Both files: a `*` item shows a dash and a `+` item an arrow (`-` keeps its dot), like the
+  Android app. `item_bullets` finds each item's character, `line_point` draws the two.
 
 To update: copy the new release over this folder (leaving out `.cargo-ok`,
 `.cargo_vcs_info.json`, `Cargo.lock` and `Cargo.toml.orig`), apply the changes again and

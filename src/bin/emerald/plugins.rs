@@ -397,11 +397,13 @@ pub fn slides(text: &str) -> Vec<String> {
 /// Where the cursor goes in a slash command's text; without it, the cursor goes to the end.
 pub const CURSOR: &str = "{cursor}";
 /// What a slash command inserts. Commands without text do something else (see the app).
-pub const SLASH: [(&str, &str, &str); 15] = [
+pub const SLASH: [(&str, &str, &str); 17] = [
     ("h1", "Heading 1", "# "),
     ("h2", "Heading 2", "## "),
     ("h3", "Heading 3", "### "),
     ("bullet", "Bulleted list", "- "),
+    ("dash", "Dashed list", "* "),
+    ("arrow", "Arrow list", "+ "),
     ("number", "Numbered list", "1. "),
     ("task", "Task", "- [ ] "),
     ("quote", "Quote", "> "),

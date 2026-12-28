@@ -1,14 +1,18 @@
 <de-DE>
 Neu:
-• Einzelne Vaults teilen: Unter Einstellungen › Devices Vaults auswählen und einen Code erstellen. Die andere Person sieht nur diese Vaults. Der Server braucht dafür ebenfalls das Update.
-• Seitlich wischen wechselt auf dem Startbildschirm die Tabs und führt in einer Notiz zurück.
-• Es werden nur noch Notizen (.md) synchronisiert. Andere Dateien bleiben, wo sie sind.
+• Einzelne Vaults teilen: Unter Einstellungen › Devices Vaults auswählen und einen Code erstellen. Andere sehen nur diese Vaults. Der Server braucht auch das Update.
+• Seitlich wischen wechselt auf der Startseite die Tabs und führt in Notizen zurück.
+• Neue Listenarten: Punkte, Striche, Pfeile und Nummern, über „List“ über der Tastatur.
+• Flüssigeres Schreiben in langen Notizen.
+• Nur noch Notizen (.md) werden synchronisiert.
 Fehler und Wünsche bitte über den Feedback-Link melden.
 </de-DE>
 <en-US>
 New:
 • Share single vaults: under Settings › Devices, pick vaults and make a code. The other person sees only those vaults. Your server needs this update too.
 • Swipe sideways to change tabs on the home screen, and to go back in a note.
+• New kinds of lists: bullets, dashes, arrows and numbers, under List above the keyboard.
+• Smoother writing in long notes.
 • Only notes (.md) sync now. Other files stay where they are.
 Please report bugs and ideas through the feedback link.
 </en-US>

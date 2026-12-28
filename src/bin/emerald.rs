@@ -30,6 +30,8 @@ use std::{
 };
 #[path = "emerald/plugins.rs"]
 mod plugins;
+#[path = "emerald/lists.rs"]
+mod lists;
 #[path = "emerald/m3.rs"]
 mod m3;
 #[path = "emerald/settings_nav.rs"]
@@ -1122,7 +1124,7 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
     let line: String = chars[start..end].iter().collect();
     let indent: String = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
     let rest = &line[indent.len()..];
-    let (marker, next) = if let Some(r) = ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] "].iter().find(|m| rest.starts_with(**m)) {
+    let (marker, next) = if let Some(r) = ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "* [X] ", "+ [ ] ", "+ [x] ", "+ [X] "].iter().find(|m| rest.starts_with(**m)) {
         (r.to_string(), format!("{}[ ] ", &r[..2]))
     } else if let Some(m) = ["- ", "* ", "+ ", "> "].iter().find(|m| rest.starts_with(**m)) {
         (m.to_string(), m.to_string())
@@ -1131,7 +1133,11 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
         let after = &rest[digits.len()..];
         let dot = [". ", ") "].iter().find(|d| after.starts_with(**d))?;
         let n: u64 = digits.parse().ok()?;
-        (format!("{digits}{dot}"), format!("{}{dot}", n + 1))
+        // A numbered task goes on with an empty box, like the other tasks.
+        match ["[ ] ", "[x] ", "[X] "].iter().find(|b| after[dot.len()..].starts_with(**b)) {
+            Some(b) => (format!("{digits}{dot}{b}"), format!("{}{dot}[ ] ", n + 1)),
+            None => (format!("{digits}{dot}"), format!("{}{dot}", n + 1)),
+        }
     };
     let body_at = start + indent.chars().count() + marker.chars().count();
     if at < body_at {
@@ -1748,6 +1754,9 @@ mod tests {
         assert_eq!(continue_list("  * a", 5), Some(("  * a\n  * ".into(), 10)));
         assert_eq!(continue_list("1. one", 6), Some(("1. one\n2. ".into(), 10)));
         assert_eq!(continue_list("- [x] done", 10), Some(("- [x] done\n- [ ] ".into(), 17)));
+        assert_eq!(continue_list("+ [x] done", 10), Some(("+ [x] done\n+ [ ] ".into(), 17)));
+        assert_eq!(continue_list("1. [x] done", 11), Some(("1. [x] done\n2. [ ] ".into(), 19)));
+        assert_eq!(continue_list("1. [ ] ", 7), Some(("".into(), 0)));
         assert_eq!(continue_list("x\n- \ny", 4), Some(("x\n\ny".into(), 2)));
         assert_eq!(continue_list("plain", 5), None);
         assert_eq!(continue_list("- a", 1), None);
@@ -2431,6 +2440,8 @@ struct Notebook {
     pick_sel: usize,
     /// The editor's last selection, as a char range.
     last_sel: Option<(usize, usize)>,
+    /// The selection a right-click landed in, kept while the button is down.
+    right_sel: Option<(usize, usize)>,
     /// Select this part of the open note (the `#` part of a link) once it is shown.
     jump: Option<String>,
     peek: Option<Peek>,
@@ -2618,6 +2629,7 @@ impl Notebook {
             pick: None,
             pick_sel: 0,
             last_sel: None,
+            right_sel: None,
             jump: None,
             peek: None,
             peek_cache: Default::default(),
@@ -5969,6 +5981,7 @@ impl Notebook {
                 markdown_galley(ui, text, wrap)
             }
         };
+        let had_focus = ui.memory(|m| m.has_focus(eid));
         let out = egui::TextEdit::multiline(&mut self.doc.text)
             .id(eid)
             .layouter(&mut layouter)
@@ -5995,7 +6008,21 @@ impl Notebook {
         if r.has_focus() {
             if let Some(c) = out.cursor_range {
                 let (a, b) = (c.primary.ccursor.index, c.secondary.ccursor.index);
-                self.last_sel = Some((a.min(b), a.max(b)));
+                let sel = (a.min(b), a.max(b));
+                // egui drops the selection on any mouse press. A right-click inside it keeps
+                // it, so the menu can work on the selected lines.
+                let (pressed, down) = ui.input(|i| (i.pointer.secondary_pressed(), i.pointer.secondary_down()));
+                if pressed && r.hovered() {
+                    self.right_sel = self.last_sel.filter(|(s, e)| had_focus && s < e && (*s..=*e).contains(&sel.0));
+                }
+                self.last_sel = Some(self.right_sel.unwrap_or(sel));
+                if let (Some((s, e)), Some(mut st)) = (self.right_sel, egui::TextEdit::load_state(ui.ctx(), eid)) {
+                    st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(s), egui::text::CCursor::new(e))));
+                    st.store(ui.ctx(), eid);
+                }
+                if !down {
+                    self.right_sel = None;
+                }
             }
         }
         // Ctrl+click a link to preview it, Ctrl+Shift+click to open it.
@@ -6006,7 +6033,23 @@ impl Notebook {
             }
         }
         let mut copy: Option<bool> = None;
+        let mut list: Option<lists::ListStyle> = None;
         r.context_menu(|ui| {
+            ui.menu_button("List style", |ui| {
+                let at = self.last_sel.map_or(0, |s| s.0);
+                let head: String = self.doc.text.chars().take(at).collect();
+                let start = head.rfind('\n').map_or(0, |i| i + 1);
+                let current = lists::style_of(self.doc.text[start..].lines().next().unwrap_or(""));
+                for (style, _, label, sample) in lists::STYLES {
+                    let on = current == Some(style);
+                    let tip = if on { "Choose it again to turn the list off" } else { "" };
+                    if ui.selectable_label(on, format!("{sample}  {label}")).on_hover_text(tip).clicked() {
+                        list = Some(style);
+                        ui.close_menu();
+                    }
+                }
+            });
+            ui.separator();
             let sel = self.last_sel.filter(|(a, b)| a != b);
             if sel.is_some() && ui.button("Copy link to selected text").on_hover_text("Ctrl+Shift+L").clicked() {
                 copy = Some(false);
@@ -6024,6 +6067,9 @@ impl Notebook {
         if let Some(line) = copy {
             let sel = self.last_sel.unwrap_or((0, 0));
             self.copy_anchor_link(ui.ctx(), sel, line);
+        }
+        if let Some(style) = list {
+            self.set_list_style(ui.ctx(), style);
         }
         let before_pick = self.pick.clone();
         if r.has_focus() {
@@ -6242,6 +6288,8 @@ impl Notebook {
             n => {
                 if let Some(n) = n.strip_prefix("note:") {
                     self.open(n.to_owned())?
+                } else if let Some(s) = lists::STYLES.iter().find(|s| s.1 == n) {
+                    self.set_list_style(ctx, s.0);
                 } else if let Some(t) = n.strip_prefix("tpl:") {
                     self.insert_template(t)?
                 } else if let Some(t) = n.strip_prefix("merge:") {
@@ -6336,6 +6384,11 @@ impl Notebook {
             }
             if self.on(Plugin::Bookmarks) {
                 cmds.push((if self.bookmarks.contains(&self.doc.name) { "Remove bookmark" } else { "Bookmark current note" }.into(), "", "bookmark"));
+            }
+        }
+        if !self.doc.name.is_empty() && self.view == View::Edit {
+            for (_, id, label, sample) in lists::STYLES {
+                cmds.push((format!("List style: {label} ({sample})"), "", id));
             }
         }
         if !self.doc.name.is_empty() {
@@ -8041,6 +8094,23 @@ impl Notebook {
         self.insert_text(sel, &filled);
         self.say(format!("Inserted the template {}", leaf(name)));
         Ok(())
+    }
+    /// Give the line with the cursor, or the selected lines, a list style; choosing the style
+    /// they have already turns the list off.
+    fn set_list_style(&mut self, ctx: &egui::Context, style: lists::ListStyle) {
+        let end = self.doc.text.chars().count();
+        let (a, b) = self.last_sel.unwrap_or((end, end));
+        let (text, a, b) = lists::set_style(&self.doc.text, a, b, style);
+        self.doc.text = text;
+        self.doc.dirty = true;
+        self.last_edit = Some(Instant::now());
+        self.last_sel = Some((a, b));
+        if let Some(eid) = self.editor_id {
+            let mut st = egui::TextEdit::load_state(ctx, eid).unwrap_or_default();
+            st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
+            st.store(ctx, eid);
+        }
+        self.focus_editor = true;
     }
     /// Run the slash command `i`, replacing the `/command` typed at chars `start..end`.
     fn run_slash(&mut self, i: usize, start: usize, end: usize) {

@@ -315,6 +315,10 @@ pub(crate) enum Marker {
     Number(u64),
     Hollow,
     Bullet,
+    /// Emerald: a `*` item.
+    Dash,
+    /// Emerald: a `+` item.
+    Arrow,
 }
 
 pub(crate) struct ListLevel {
@@ -347,7 +351,8 @@ impl List {
     /// Emerald: starts the item's line and indentation; its marker is drawn by `marker`,
     /// once the next event shows whether the item is a task (whose checkbox takes the place
     /// of a bullet).
-    pub fn start_item(&mut self, ui: &mut egui::Ui, options: &CommonMarkOptions) -> Marker {
+    /// `bullet` is the item's bullet character in the source.
+    pub fn start_item(&mut self, ui: &mut egui::Ui, options: &CommonMarkOptions, bullet: u8) -> Marker {
         // To ensure that newlines are only inserted within the list and not before it
         if self.has_list_begun {
             newline(ui);
@@ -362,6 +367,10 @@ impl List {
             if let Some(number) = &mut item.current_number {
                 *number += 1;
                 Marker::Number(*number - 1)
+            } else if bullet == b'*' {
+                Marker::Dash
+            } else if bullet == b'+' {
+                Marker::Arrow
             } else if len > 1 {
                 Marker::Hollow
             } else {
@@ -378,6 +387,8 @@ impl List {
             Marker::Number(n) => number_point(ui, &n.to_string()),
             Marker::Hollow if !task => bullet_point_hollow(ui),
             Marker::Bullet if !task => bullet_point(ui),
+            Marker::Dash if !task => line_point(ui, &[(-0.2, 0.0), (0.2, 0.0)]),
+            Marker::Arrow if !task => line_point(ui, &[(-0.09, -0.19), (0.1, 0.0), (-0.09, 0.19)]),
             _ => return,
         }
         ui.add_space(4.0);
@@ -390,4 +401,19 @@ impl List {
             newline(ui);
         }
     }
+}
+
+/// Emerald: a list marker drawn as a line, in the same space as a bullet. The points are
+/// relative to its centre, in line heights.
+fn line_point(ui: &mut egui::Ui, points: &[(f32, f32)]) {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let width = ui.fonts(|f| f.glyph_width(&font, ' ')) * 4.0;
+    let height = ui.text_style_height(&egui::TextStyle::Body);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let points = points
+        .iter()
+        .map(|(x, y)| rect.center() + egui::vec2(*x, *y) * height)
+        .collect();
+    let stroke = egui::Stroke::new(height * 0.09, ui.visuals().strong_text_color());
+    ui.painter().add(egui::Shape::line(points, stroke));
 }
