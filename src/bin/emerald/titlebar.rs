@@ -40,14 +40,16 @@ fn window_button(ui: &mut egui::Ui, icon: &str, tip: &str, close: bool) -> egui:
 }
 
 /// Windows 11 rounds a window's corners only when it has the system's frame. Ask for them on
-/// every window of this process (Windows keeps a maximized window square by itself). Done once
-/// per window; on Windows 10 the request is simply ignored.
+/// every note window of this process (Windows keeps a maximized window square by itself). Done
+/// once per window; on Windows 10 the request is simply ignored. Tool windows are left alone:
+/// winit's message window is one, a 16x16 window in the screen's corner that counts as visible
+/// but paints nothing. With round corners, Windows draws a border and shadow around it.
 #[cfg(windows)]
 fn round_corners(ctx: &egui::Context) {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowLongW, GetWindowThreadProcessId, GWL_EXSTYLE, WS_EX_TOOLWINDOW};
     let id = egui::Id::new("rounded-corners");
     if ctx.data(|d| d.get_temp::<bool>(id)).is_some() {
         return;
@@ -56,7 +58,8 @@ fn round_corners(ctx: &egui::Context) {
     unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> BOOL {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
-        if pid == unsafe { GetCurrentProcessId() } {
+        let tool = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOOLWINDOW != 0;
+        if pid == unsafe { GetCurrentProcessId() } && !tool {
             let pref = DWMWCP_ROUND;
             unsafe { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE as u32, &pref as *const _ as *const _, std::mem::size_of_val(&pref) as u32) };
         }

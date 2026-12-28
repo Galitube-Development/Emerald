@@ -91,6 +91,11 @@ fn worker(root: PathBuf, rx: mpsc::Receiver<()>, w: Workers) {
         };
         // The pass's own downloads show up as changes in the folder; they aren't news.
         while rx.try_recv().is_ok() {}
+        // The call to stop may have been among them: without this, opening a window during a
+        // pass would wait out the whole pause.
+        if w.stopping() {
+            return;
+        }
         match rx.recv_timeout(wait) {
             Ok(()) if !w.stopping() => {
                 // Let a burst of changes settle into one pass.
@@ -142,6 +147,35 @@ fn watch(root: &Path, tx: mpsc::Sender<()>) -> Option<notify::RecommendedWatcher
     Some(w)
 }
 
+/// Handle the messages Windows has for this thread's windows.
+#[cfg(windows)]
+fn pump() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE};
+    unsafe {
+        let mut msg: MSG = std::mem::zeroed();
+        while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+}
+/// Wait for the next request. On Windows the main thread still owns windows here (the note
+/// window that just closed, which is only destroyed now, and winit's message window), so it
+/// keeps handling their messages, or Windows counts Emerald as not responding.
+fn next_request(rx: &mpsc::Receiver<Request>) -> Result<Request, mpsc::RecvError> {
+    #[cfg(windows)]
+    loop {
+        pump();
+        match rx.recv_timeout(Duration::from_millis(250)) {
+            Ok(r) => return Ok(r),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(mpsc::RecvError),
+        }
+    }
+    #[cfg(not(windows))]
+    rx.recv()
+}
+
 /// Sync in the background until a window is wanted or the user quits. Returns the windows
 /// to open (an empty list never comes back), or `None` to quit Emerald.
 pub fn run(inst: &Instance) -> Option<Vec<Option<PathBuf>>> {
@@ -162,6 +196,8 @@ pub fn run(inst: &Instance) -> Option<Vec<Option<PathBuf>>> {
                 log(format!("built-in server: {e:#}"));
                 break;
             }
+            #[cfg(windows)]
+            pump();
             std::thread::sleep(Duration::from_millis(500));
         }
     }
@@ -182,7 +218,7 @@ pub fn run(inst: &Instance) -> Option<Vec<Option<PathBuf>>> {
     RUNNING.store(true, Ordering::Relaxed);
     let rx = inst.rx.lock().unwrap();
     let opens = loop {
-        match rx.recv() {
+        match next_request(&rx) {
             Ok(mut r @ Request::Open(..)) => {
                 r.accept();
                 let Request::Open(p, _) = r else { unreachable!() };
@@ -220,7 +256,7 @@ pub mod tray {
     use super::*;
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MsgWaitForMultipleObjectsEx, MWMO_INPUTAVAILABLE, QS_ALLINPUT};
 
     fn icon() -> Option<tray_icon::Icon> {
         let img = image::load_from_memory(include_bytes!("../../../assets/emerald-32.png")).ok()?.into_rgba8();
@@ -265,13 +301,7 @@ pub mod tray {
                     let _ = tray.set_tooltip(Some(if now { BACKGROUND_TIP } else { OPEN_TIP }));
                 }
                 // Pump this thread's window messages: the icon and its menu live on them.
-                unsafe {
-                    let mut msg: MSG = std::mem::zeroed();
-                    while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-                        TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
-                    }
-                }
+                pump();
                 while let Ok(e) = MenuEvent::receiver().try_recv() {
                     let r = if e.id == open.id() {
                         Request::Open(None, None)
@@ -289,7 +319,8 @@ pub mod tray {
                         send(Request::Open(None, None));
                     }
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                // Sleep until the next message, or a second at most to keep the tooltip current.
+                unsafe { MsgWaitForMultipleObjectsEx(0, std::ptr::null(), 1000, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
             }
         });
     }

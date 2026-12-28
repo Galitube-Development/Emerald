@@ -406,8 +406,8 @@ impl eframe::App for Shell {
         };
         if closing && (self.wins.len() == 1 || quitting) {
             // The last window closes and the window loop ends. On Windows a closed window is
-            // only destroyed once the loop runs again, which background sync doesn't do: hide
-            // it now, while the loop still runs, or it stays on screen, frozen.
+            // only destroyed once its messages are handled again, which background sync does a
+            // moment later: hide it now, or it stays on screen until then, frozen.
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
         if closing && self.wins.len() > 1 && !quitting {

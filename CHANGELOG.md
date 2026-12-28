@@ -25,6 +25,9 @@ with notes from `## Unreleased`.
 - On the computer, a right-click on selected text in the editor keeps the selection, so **Copy link to selected text** works from the menu
 - On the computer, pressing Enter after a task in a numbered or arrow list starts the next task with an empty checkbox
 - Android: typing in long notes and moving the cursor is smoother, and the graph stops redrawing once it has settled
+- Windows: no more small, empty ghost window in the top left corner of the screen while Emerald runs or syncs in the background.
+- Windows: background sync frees the closed window right away, no longer counts as "not responding" to Windows, and wakes up less often.
+- Opening Emerald while background sync is in the middle of a pass no longer takes up to a minute.
 
 ## 2.5.0
 
