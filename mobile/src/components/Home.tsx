@@ -74,7 +74,7 @@ export function Home() {
   );
 }
 
-function ago(ms: number) {
+export function ago(ms: number) {
   const m = Math.round((Date.now() - ms) / 60_000);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;

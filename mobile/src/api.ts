@@ -139,6 +139,8 @@ export const api = {
   /** A one-time code for someone else that opens only these vaults ("" is the main vault). */
   syncIssueGuest: (name: string, vaults: string[]) => invoke<string>("sync_issue_guest", { name, vaults }),
   syncRemoveGuest: (id: string) => invoke<void>("sync_remove_guest", { id }),
+  syncBrowsers: () => invoke<Browser[]>("sync_browsers"),
+  syncRemoveBrowser: (id: string) => invoke<void>("sync_remove_browser", { id }),
   updateCheck: (switched = false) => invoke<UpdateInfo | null>("update_check", { switched }),
   updateChannel: (channel: Channel) => invoke<void>("update_channel", { channel }),
   /** "installing": Android's installer is open. "permission": allow Emerald to install apps first. */
@@ -149,6 +151,16 @@ export const api = {
 export interface People {
   vaults: string[];
   guests: Array<{ id: string; name: string; vaults: string[] }>;
+}
+
+/** A browser signed in to the web app. `name`: the person it belongs to, if it isn't the owner. */
+export interface Browser {
+  id: string;
+  name: string | null;
+  browser: string;
+  kept: boolean;
+  /** Seconds since 1970. */
+  seen: number;
 }
 
 export function onSynced(cb: (r: SyncResult) => void): Promise<UnlistenFn> {

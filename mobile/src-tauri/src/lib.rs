@@ -569,6 +569,15 @@ async fn sync_issue_guest(app: Shared<'_>, name: String, vaults: Vec<String>) ->
 async fn sync_remove_guest(app: Shared<'_>, id: String) -> Result<(), String> {
     blocking(&app, move |a| sync::remove_guest(&synced_connection(a)?, &id)).await
 }
+/// The browsers signed in to the web app with this server.
+#[tauri::command]
+async fn sync_browsers(app: Shared<'_>) -> Result<Vec<emerald::web::Browser>, String> {
+    blocking(&app, |a| sync::browsers(&synced_connection(a)?)).await
+}
+#[tauri::command]
+async fn sync_remove_browser(app: Shared<'_>, id: String) -> Result<(), String> {
+    blocking(&app, move |a| sync::remove_browser(&synced_connection(a)?, &id)).await
+}
 
 /// Download a server vault into a new local vault of the same name and open it.
 #[tauri::command]
@@ -912,6 +921,8 @@ pub fn run() {
             sync_people,
             sync_issue_guest,
             sync_remove_guest,
+            sync_browsers,
+            sync_remove_browser,
             update_check,
             update_channel,
             update_install,

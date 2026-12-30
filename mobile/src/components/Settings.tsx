@@ -1,7 +1,7 @@
 // Settings in groups (Sync, General, Preferences, About), like the desktop's Settings window.
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { api, badName, errText, PLAY, type Channel, type People, type SyncInfo, type UpdateInfo, WEB, widgetRefresh } from "../api";
+import { api, badName, errText, PLAY, type Browser, type Channel, type People, type SyncInfo, type UpdateInfo, WEB, widgetRefresh } from "../api";
 import { copy } from "../clipboard";
 import { haptic } from "../haptics";
 import { render } from "../markdown";
@@ -10,6 +10,7 @@ import { groups, LABELS, type Section } from "../settingsNav";
 import { useStore, type Theme } from "../store";
 import { roles, SEEDS, type Seed } from "../theme";
 import { useBack, useUI } from "../ui";
+import { ago } from "./Home";
 import { ConnectForm, VaultChoice, type Credentials } from "./SyncSetup";
 
 const ICONS: Record<Section, IconName> = {
@@ -215,8 +216,79 @@ function DevicesSection({ go }: { go: (s: Section) => void }) {
           Make a pairing code
         </button>
       )}
+      <InBrowser server={info.server} />
       <ShareVaults />
     </div>
+  );
+}
+
+/** The web app: how to sign in there, and which browsers are. */
+function InBrowser({ server }: { server: string }) {
+  const ui = useUI();
+  const [list, setList] = useState<Browser[] | null>(null);
+  const [problem, setProblem] = useState("");
+  const [pin, setPin] = useState<string | null>(null);
+  const load = () =>
+    api
+      .syncBrowsers()
+      .then((b) => (setList(b), setProblem("")))
+      .catch((e) => setProblem(errText(e)));
+  useEffect(() => void load(), []);
+  const secure = server.startsWith("https://");
+  return (
+    <>
+      <h3>Emerald in your browser</h3>
+      <p className="muted small">
+        Use your notes on a computer without Emerald, at <b>app.getemerald.de</b>. The browser loads them from your server over an encrypted connection and doesn't keep them.
+      </p>
+      {problem && <p className="muted small">{problem}</p>}
+      {!problem && !secure && (
+        <p className="muted small">
+          The web app needs a server address that starts with https://, for example from Tailscale.{" "}
+          <button className="link-btn" onClick={() => void openUrl("https://github.com/Galitube-Developement/Emerald/blob/main/SERVER_SETUP.md#3-connect-over-a-network").catch(() => undefined)}>
+            How to set it up
+          </button>
+        </p>
+      )}
+      {!problem && list && secure && (
+        <>
+          {pin ? (
+            <>
+              <p className="small">
+                Open app.getemerald.de on the computer and enter the address <b>{server.replace(/^https:\/\/|\/$/g, "")}</b> and this PIN. It works once, for ten minutes.
+              </p>
+              <button className="pair-code" onClick={() => copy(pin).then(() => ui.toast("PIN copied"))}>
+                {pin}
+              </button>
+            </>
+          ) : (
+            <button className="wide" onClick={() => api.syncIssueCode().then(setPin).catch(ui.error)}>
+              Make a PIN for the browser
+            </button>
+          )}
+        </>
+      )}
+      {!problem && !!list?.length && <h3>Signed-in browsers</h3>}
+      {!problem &&
+        list?.map((b) => (
+          <button
+            key={b.id}
+            className="vault-row"
+            onClick={async () => {
+              if (!(await ui.confirm(`Sign out ${b.browser}?`, "It can't open or change notes any more until someone signs in there again.", "Sign out", true))) return;
+              await api.syncRemoveBrowser(b.id).catch(ui.error);
+              await load();
+            }}
+          >
+            <Icon name="browser" />
+            <div>
+              <div>{b.browser}</div>
+              <div className="muted small">{[b.name === null ? "" : b.name || "No name", `last used ${ago(b.seen * 1000)}`, b.kept ? "stays signed in" : ""].filter(Boolean).join(" · ")}</div>
+            </div>
+            <Icon name="leave" size={16} />
+          </button>
+        ))}
+    </>
   );
 }
 

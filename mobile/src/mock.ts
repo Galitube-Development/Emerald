@@ -34,6 +34,10 @@ export function installMock() {
   let fresh = new URLSearchParams(location.search).has("fresh");
   let synced = !fresh;
   let guests = [{ id: "1", name: "Anna", vaults: ["Team"] }];
+  let browsers = [
+    { id: "b1", name: null, browser: "Firefox on Windows", kept: true, seen: Date.now() / 1000 - 300 },
+    { id: "b2", name: "Anna", browser: "Safari on macOS", kept: false, seen: Date.now() / 1000 - 7200 },
+  ];
   let cancelScan = () => {};
   let channel = "Nightly";
   mockIPC((cmd, args) => {
@@ -140,6 +144,11 @@ export function installMock() {
         return "K7QM-9XAT";
       case "sync_people":
         return { vaults: ["Notes", "Team"], guests: guests };
+      case "sync_browsers":
+        return browsers;
+      case "sync_remove_browser":
+        browsers = browsers.filter((b) => b.id !== a.id);
+        return null;
       case "sync_remove_guest":
         guests = guests.filter((g) => g.id !== a.id);
         return null;
