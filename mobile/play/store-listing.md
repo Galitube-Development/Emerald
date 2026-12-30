@@ -55,7 +55,7 @@ BEDIENUNG
 NOCH NICHT ENTHALTEN
 Anhänge und Bilder, Syntaxhervorhebung im Editor, Hintergrund-Sync bei geschlossener App und Widgets.
 
-Emerald ist Open Source (MIT-Lizenz). Desktop-Client und Server für Windows, macOS und Linux findest du auf GitHub: github.com/Galitube-Developement/Emerald
+Emerald ist Open Source (MIT-Lizenz). Desktop-Client und Server für Windows, macOS und Linux findest du auf GitHub: github.com/Galitube-Development/Emerald
 ```
 
 ## English (en-US)
@@ -109,7 +109,7 @@ LOOK AND FEEL
 NOT YET INCLUDED
 Attachments and images, syntax highlighting in the editor, background sync while the app is closed, and widgets.
 
-Emerald is open source under the MIT licence. The desktop app and the server for Windows, macOS and Linux are on GitHub: github.com/Galitube-Developement/Emerald
+Emerald is open source under the MIT licence. The desktop app and the server for Windows, macOS and Linux are on GitHub: github.com/Galitube-Development/Emerald
 ```
 
 ## Other listing fields

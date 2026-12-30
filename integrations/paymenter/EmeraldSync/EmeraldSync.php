@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\View;
     description: 'Hosted Emerald sync servers on Pterodactyl, with HTTPS subdomains and one-click pairing.',
     version: '1.0.0',
     author: 'Galitube Productions',
-    url: 'https://github.com/Galitube-Developement/Emerald',
+    url: 'https://github.com/Galitube-Development/Emerald',
     icon: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzEwYjk4MSIgZD0iTTEyIDIgMjEgOSAxMiAyMiAzIDl6Ii8+PC9zdmc+'
 )]
 class EmeraldSync extends Server

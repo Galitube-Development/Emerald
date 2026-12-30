@@ -42,7 +42,7 @@
 
 <h2>1. Install Emerald</h2>
 <p class="muted">Get the desktop app for Windows, macOS or Linux from the
-  <a href="https://github.com/Galitube-Developement/Emerald/releases/latest">download page</a>. Do this on every computer you want to keep in sync.</p>
+  <a href="https://github.com/Galitube-Development/Emerald/releases/latest">download page</a>. Do this on every computer you want to keep in sync.</p>
 
 <h2>2. Connect a device</h2>
 <div class="card">

@@ -1,6 +1,6 @@
 # Emerald sync server image, for Pterodactyl (as the egg's Docker image) and plain Docker.
 # Build it next to the server .deb from a release:
-#   curl -fLO https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Server_Linux_x64.deb
+#   curl -fLO https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Server_Linux_x64.deb
 #   docker build -f packaging/pterodactyl/Dockerfile -t emerald-server .
 FROM debian:bookworm-slim
 COPY Emerald-Server_Linux_x64.deb /tmp/emerald-server.deb

@@ -3,7 +3,7 @@
 use super::*;
 use std::time::Duration;
 
-const RELEASES: &str = "https://api.github.com/repos/Galitube-Developement/Emerald/releases?per_page=30";
+const RELEASES: &str = "https://api.github.com/repos/Galitube-Development/Emerald/releases?per_page=30";
 /// Release notes end here; what follows is the same install text on every release.
 const NOTES_END: &str = "<!-- end of changes -->";
 /// The install text that releases before the changelog carried instead of notes.

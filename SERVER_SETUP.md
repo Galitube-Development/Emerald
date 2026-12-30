@@ -16,7 +16,7 @@ If the download fails with `Failed to connect to github.com port 443` or `Could 
 (
 set -e
 cd "$(mktemp -d)"
-base=https://github.com/Galitube-Developement/Emerald/releases/latest/download
+base=https://github.com/Galitube-Development/Emerald/releases/latest/download
 f=Emerald-Server_Linux_x64.deb
 curl -fL --connect-timeout 20 --retry 2 -O "$base/$f" -O "$base/SHA256SUMS"
 grep " $f\$" SHA256SUMS | sha256sum -c -
@@ -35,7 +35,7 @@ The Debian package holds a single self-contained executable, so you can unpack i
 (
 set -e
 cd "$(mktemp -d)"
-base=https://github.com/Galitube-Developement/Emerald/releases/latest/download
+base=https://github.com/Galitube-Development/Emerald/releases/latest/download
 f=Emerald-Server_Linux_x64.deb
 curl -fL --connect-timeout 20 --retry 2 -O "$base/$f" -O "$base/SHA256SUMS"
 grep " $f\$" SHA256SUMS | sha256sum -c -
@@ -49,7 +49,7 @@ emerald-server --help
 On other CPUs or musl-based systems (such as Alpine or a Raspberry Pi), build it from source with stable Rust instead. This also compiles the desktop client's libraries, so it takes several minutes:
 
 ```sh
-cargo install --locked --git https://github.com/Galitube-Developement/Emerald --bin emerald-server
+cargo install --locked --git https://github.com/Galitube-Development/Emerald --bin emerald-server
 ```
 
 ### macOS (Apple Silicon and Intel)
@@ -60,7 +60,7 @@ Run this over SSH or in Terminal. It picks the right package for the Mac's proce
 (
 set -e
 cd "$(mktemp -d)"
-base=https://github.com/Galitube-Developement/Emerald/releases/latest/download
+base=https://github.com/Galitube-Development/Emerald/releases/latest/download
 case "$(uname -m)" in arm64) f=Emerald-Server_macOS_Arm64.dmg ;; *) f=Emerald-Server_macOS_Intel_x64.dmg ;; esac
 curl -fL --connect-timeout 20 --retry 2 -O "$base/$f" -O "$base/SHA256SUMS"
 grep " $f\$" SHA256SUMS | shasum -a 256 -c -
@@ -81,7 +81,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Set-Location (New-Item -ItemType Directory -Force "$env:TEMP\emerald-server")
-$base = "https://github.com/Galitube-Developement/Emerald/releases/latest/download"
+$base = "https://github.com/Galitube-Development/Emerald/releases/latest/download"
 $f = "Emerald-Server_Windows_x64.msi"
 Invoke-WebRequest "$base/$f" -OutFile $f
 Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
@@ -102,7 +102,7 @@ curl -4 -sSI --connect-timeout 10 https://github.com | head -1
 ```
 
 - **Only the second command works:** IPv6 is broken on this network. Add `-4` to the `curl` line of the install commands.
-- **Neither works:** a firewall, proxy or VPN is blocking the connection, or DNS isn't working. Try another network, or download the file from the [releases page](https://github.com/Galitube-Developement/Emerald/releases/latest) in a browser and copy it over, together with `SHA256SUMS`.
+- **Neither works:** a firewall, proxy or VPN is blocking the connection, or DNS isn't working. Try another network, or download the file from the [releases page](https://github.com/Galitube-Development/Emerald/releases/latest) in a browser and copy it over, together with `SHA256SUMS`.
 - **WSL on Windows:** WSL shares the Windows connection, and VPN clients or firewall rules often block it. Run `wsl --shutdown` in Windows, open WSL again and retry. Keep in mind that a server in WSL only runs while WSL is open and isn't reachable from other devices without extra port forwarding. On a Windows PC, the [Windows installer](#windows-including-server-core) is usually the better choice.
 
 ### Try it from your own computer over SSH
@@ -289,14 +289,14 @@ The unit runs `/usr/bin/emerald-server --folder /var/lib/emerald/vault` (the Deb
 
 ## Run with Docker
 
-Each release publishes a server image: `ghcr.io/galitube-developement/emerald-server:latest` for stable releases, plus `:beta`, `:nightly` and `:<version>` tags. It keeps the vaults in `/home/container/vault` and listens on port 7878:
+Each release publishes a server image: `ghcr.io/galitube-development/emerald-server:latest` for stable releases, plus `:beta`, `:nightly` and `:<version>` tags. It keeps the vaults in `/home/container/vault` and listens on port 7878:
 
 ```sh
 mkdir -p ~/emerald-vault
 printf 'EMERALD_TOKEN=%s\n' "$(openssl rand -hex 32)" > ~/emerald.env
 chmod 600 ~/emerald.env
 docker run -d --name emerald-server --restart unless-stopped --env-file ~/emerald.env \
-  -p 127.0.0.1:7878:7878 -v ~/emerald-vault:/home/container/vault ghcr.io/galitube-developement/emerald-server:latest
+  -p 127.0.0.1:7878:7878 -v ~/emerald-vault:/home/container/vault ghcr.io/galitube-development/emerald-server:latest
 ```
 
 The container runs as an unprivileged user (`container`), so make the vault folder writable for it if Docker reports permission errors. Put Caddy or Tailscale in front as described above for remote devices. `curl http://127.0.0.1:7878/health` answers `ok` when the server is up. The same image runs on Pterodactyl with the egg in `packaging/pterodactyl/`.
@@ -318,10 +318,10 @@ Updating replaces only the `emerald-server` program. Your vaults stay as they ar
 | Windows | `(Get-Package "Emerald Server").Version` |
 | Any (versions after 2.1.0) | `emerald-server --version` |
 
-The newest release is shown on the [releases page](https://github.com/Galitube-Developement/Emerald/releases/latest). From a terminal:
+The newest release is shown on the [releases page](https://github.com/Galitube-Development/Emerald/releases/latest). From a terminal:
 
 ```sh
-curl -fsSI https://github.com/Galitube-Developement/Emerald/releases/latest | grep -i '^location'
+curl -fsSI https://github.com/Galitube-Development/Emerald/releases/latest | grep -i '^location'
 ```
 
 **2. Stop the server.** Press Ctrl+C in its terminal, or for the systemd service run `sudo systemctl stop emerald-server`. On Windows:
@@ -342,4 +342,4 @@ To install a specific version instead of the newest, replace `releases/latest/do
 
 **4. Start the server again** with the same folder and token as before, or run `sudo systemctl start emerald-server`. Clients reconnect on their own within a few seconds.
 
-**5. Update the clients.** Install the new client package over the old one on each computer, from the [releases page](https://github.com/Galitube-Developement/Emerald/releases/latest). Vaults, notes and sync settings are kept. Update the server first: newer clients need a matching server for newer features (for example, named vaults need Emerald Server 2.1 or later), while older clients keep working with a newer server.
+**5. Update the clients.** Install the new client package over the old one on each computer, from the [releases page](https://github.com/Galitube-Development/Emerald/releases/latest). Vaults, notes and sync settings are kept. Update the server first: newer clients need a matching server for newer features (for example, named vaults need Emerald Server 2.1 or later), while older clients keep working with a newer server.

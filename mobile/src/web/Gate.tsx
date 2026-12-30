@@ -18,7 +18,7 @@ import "./web.css";
 
 desk.parts = Desk;
 
-const GUIDE = "https://github.com/Galitube-Developement/Emerald/blob/main/SERVER_SETUP.md";
+const GUIDE = "https://github.com/Galitube-Development/Emerald/blob/main/SERVER_SETUP.md";
 const HTTPS_GUIDE = `${GUIDE}#3-connect-over-a-network`;
 
 export function Gate() {

@@ -10,8 +10,8 @@
     "description": "Emerald sync server: keeps Markdown vaults the same on every computer and phone. The token is set by the shop when the server is created.",
     "features": null,
     "docker_images": {
-        "Stable": "ghcr.io/galitube-developement/emerald-server:latest",
-        "Nightly": "ghcr.io/galitube-developement/emerald-server:nightly"
+        "Stable": "ghcr.io/galitube-development/emerald-server:latest",
+        "Nightly": "ghcr.io/galitube-development/emerald-server:nightly"
     },
     "file_denylist": [],
     "startup": "emerald-server --folder /home/container/vault --listen 0.0.0.0:{{SERVER_PORT}}",

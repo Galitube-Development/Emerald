@@ -9,9 +9,9 @@
 A fast, native Markdown notebook written in Rust, plus an optional sync server you host yourself.
 No account, no cloud lock-in, no telemetry. Just `.md` files you own.
 
-[![Stable](https://img.shields.io/github/v/release/Galitube-Developement/Emerald?sort=semver&color=2ecc71&label=stable&cacheSeconds=3600)](https://github.com/Galitube-Developement/Emerald/releases/latest)
-[![Beta](https://img.shields.io/github/v/release/Galitube-Developement/Emerald?include_prereleases&sort=semver&filter=*-beta*&color=f0a73a&label=beta&cacheSeconds=3600)](https://github.com/Galitube-Developement/Emerald/releases)
-[![Nightly](https://img.shields.io/github/v/release/Galitube-Developement/Emerald?include_prereleases&sort=semver&filter=*-nightly*&color=8e44ad&label=nightly&cacheSeconds=3600)](https://github.com/Galitube-Developement/Emerald/releases)
+[![Stable](https://img.shields.io/github/v/release/Galitube-Development/Emerald?sort=semver&color=2ecc71&label=stable&cacheSeconds=3600)](https://github.com/Galitube-Development/Emerald/releases/latest)
+[![Beta](https://img.shields.io/github/v/release/Galitube-Development/Emerald?include_prereleases&sort=semver&filter=*-beta*&color=f0a73a&label=beta&cacheSeconds=3600)](https://github.com/Galitube-Development/Emerald/releases)
+[![Nightly](https://img.shields.io/github/v/release/Galitube-Development/Emerald?include_prereleases&sort=semver&filter=*-nightly*&color=8e44ad&label=nightly&cacheSeconds=3600)](https://github.com/Galitube-Development/Emerald/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ecc71)](LICENSE.md)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust)](https://www.rust-lang.org)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-555)
@@ -49,17 +49,17 @@ No account, no cloud lock-in, no telemetry. Just `.md` files you own.
 
 ## ⬇ Download
 
-Grab the latest build for your platform from the [releases page](https://github.com/Galitube-Developement/Emerald/releases/latest):
+Grab the latest build for your platform from the [releases page](https://github.com/Galitube-Development/Emerald/releases/latest):
 
 | Platform | Notebook client | Sync server (optional) |
 |:--|:--|:--|
-| 🪟 **Windows** x64 | [Emerald-Client_Windows_x64.msi](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Client_Windows_x64.msi) | [Emerald-Server_Windows_x64.msi](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Server_Windows_x64.msi) |
-| 🍎 **macOS** Apple Silicon | [Emerald-Client_macOS_Arm64.dmg](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Client_macOS_Arm64.dmg) | [Emerald-Server_macOS_Arm64.dmg](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Server_macOS_Arm64.dmg) |
-| 🍎 **macOS** Intel | [Emerald-Client_macOS_Intel_x64.dmg](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Client_macOS_Intel_x64.dmg) | [Emerald-Server_macOS_Intel_x64.dmg](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Server_macOS_Intel_x64.dmg) |
-| 🐧 **Linux** Debian / Ubuntu | [Emerald-Client_Linux_x64.deb](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Client_Linux_x64.deb) | [Emerald-Server_Linux_x64.deb](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Server_Linux_x64.deb) |
-| 🐧 **Linux** Flatpak | [Emerald-Client_Linux_x64.flatpak](https://github.com/Galitube-Developement/Emerald/releases/latest/download/Emerald-Client_Linux_x64.flatpak) | — |
+| 🪟 **Windows** x64 | [Emerald-Client_Windows_x64.msi](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Client_Windows_x64.msi) | [Emerald-Server_Windows_x64.msi](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Server_Windows_x64.msi) |
+| 🍎 **macOS** Apple Silicon | [Emerald-Client_macOS_Arm64.dmg](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Client_macOS_Arm64.dmg) | [Emerald-Server_macOS_Arm64.dmg](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Server_macOS_Arm64.dmg) |
+| 🍎 **macOS** Intel | [Emerald-Client_macOS_Intel_x64.dmg](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Client_macOS_Intel_x64.dmg) | [Emerald-Server_macOS_Intel_x64.dmg](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Server_macOS_Intel_x64.dmg) |
+| 🐧 **Linux** Debian / Ubuntu | [Emerald-Client_Linux_x64.deb](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Client_Linux_x64.deb) | [Emerald-Server_Linux_x64.deb](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Server_Linux_x64.deb) |
+| 🐧 **Linux** Flatpak | [Emerald-Client_Linux_x64.flatpak](https://github.com/Galitube-Development/Emerald/releases/latest/download/Emerald-Client_Linux_x64.flatpak) | — |
 
-Checksums are in [`SHA256SUMS`](https://github.com/Galitube-Developement/Emerald/releases/latest/download/SHA256SUMS). Desktop signing and macOS notarization depend on the release; check its notes, SIGNING.json when supplied, and the native package signatures. Unsigned or unfamiliar applications can trigger operating-system warnings.
+Checksums are in [`SHA256SUMS`](https://github.com/Galitube-Development/Emerald/releases/latest/download/SHA256SUMS). Desktop signing and macOS notarization depend on the release; check its notes, SIGNING.json when supplied, and the native package signatures. Unsigned or unfamiliar applications can trigger operating-system warnings.
 
 Prefer to build it yourself? `cargo run --locked --bin emerald` works too.
 
@@ -217,7 +217,7 @@ $env:EMERALD_TOKEN = Read-Host -MaskInput "Server token"
 & "$env:ProgramFiles\Emerald Server\emerald-server.exe" --folder "D:\EmeraldVault"
 ```
 
-Both commands start a foreground process on 127.0.0.1:7878. With Docker, use the `ghcr.io/galitube-developement/emerald-server` image instead (see [SERVER_SETUP.md](SERVER_SETUP.md#run-with-docker)). `GET /health` answers `ok` without a token, for monitoring. On macOS, open the server DMG and run its PKG first. For remote clients, configure an HTTPS reverse proxy on the server. For example, with Caddy and a DNS name pointing to the machine:
+Both commands start a foreground process on 127.0.0.1:7878. With Docker, use the `ghcr.io/galitube-development/emerald-server` image instead (see [SERVER_SETUP.md](SERVER_SETUP.md#run-with-docker)). `GET /health` answers `ok` without a token, for monitoring. On macOS, open the server DMG and run its PKG first. For remote clients, configure an HTTPS reverse proxy on the server. For example, with Caddy and a DNS name pointing to the machine:
 
 ```caddy
 notes.example.org {
@@ -270,7 +270,7 @@ Emerald is in English for now. Translations for the desktop and Android apps are
 | English | ![100%](https://img.shields.io/badge/100%25-2ecc71) | ![100%](https://img.shields.io/badge/100%25-2ecc71) |
 | Deutsch | ![0%](https://img.shields.io/badge/0%25-planned-555) | ![0%](https://img.shields.io/badge/0%25-planned-555) |
 
-Want Emerald in your language? [Open an issue](https://github.com/Galitube-Developement/Emerald/issues) and say which one.
+Want Emerald in your language? [Open an issue](https://github.com/Galitube-Development/Emerald/issues) and say which one.
 
 ---
 

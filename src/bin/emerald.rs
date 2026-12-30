@@ -52,7 +52,7 @@ const SETTLE: Duration = Duration::from_secs(1);
 /// The shop page for a rented sync server (Settings › Hosted Sync).
 const HOSTED_URL: &str = "https://shop.galitube.de/products/emerald-sync?ref=emerald-app";
 /// How to run a sync server yourself.
-const SELF_HOST_URL: &str = "https://github.com/Galitube-Developement/Emerald/blob/main/SERVER_SETUP.md";
+const SELF_HOST_URL: &str = "https://github.com/Galitube-Development/Emerald/blob/main/SERVER_SETUP.md";
 
 #[derive(Parser)]
 #[command(version)]

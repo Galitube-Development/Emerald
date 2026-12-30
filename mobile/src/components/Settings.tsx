@@ -250,7 +250,7 @@ function InBrowser({ server }: { server: string }) {
       {!problem && !secure && (
         <p className="muted small">
           The web app needs a server address that starts with https://, for example from Tailscale.{" "}
-          <button className="link-btn" onClick={() => void openUrl("https://github.com/Galitube-Developement/Emerald/blob/main/SERVER_SETUP.md#3-connect-over-a-network").catch(() => undefined)}>
+          <button className="link-btn" onClick={() => void openUrl("https://github.com/Galitube-Development/Emerald/blob/main/SERVER_SETUP.md#3-connect-over-a-network").catch(() => undefined)}>
             How to set it up
           </button>
         </p>

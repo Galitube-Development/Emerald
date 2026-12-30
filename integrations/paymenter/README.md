@@ -28,7 +28,7 @@ Emerald app ── Rent a server… ──▶ Paymenter shop ── EmeraldSync 
 
 In Pterodactyl, open **Admin › Nests**, create a nest such as "Emerald", and choose **Import Egg** with [`packaging/pterodactyl/egg-emerald-sync.json`](../../packaging/pterodactyl/egg-emerald-sync.json). Note the egg ID, and on Pterodactyl 1.x also the nest ID. New servers use the egg's first Docker image, so put the tag you want (such as `:nightly` for testing) first.
 
-The egg runs `ghcr.io/galitube-developement/emerald-server`. Each release publishes `:latest` (stable), `:beta`, `:nightly` and `:<version>` tags. You can build the image yourself instead, see [`packaging/pterodactyl/Dockerfile`](../../packaging/pterodactyl/Dockerfile).
+The egg runs `ghcr.io/galitube-development/emerald-server`. Each release publishes `:latest` (stable), `:beta`, `:nightly` and `:<version>` tags. You can build the image yourself instead, see [`packaging/pterodactyl/Dockerfile`](../../packaging/pterodactyl/Dockerfile).
 
 Create the allocations for these servers on `127.0.0.1`, or firewall their port range from the internet. Clients should only reach servers through Caddy, so traffic stays encrypted. If the node also has public allocations, set the product's **Port range** to the `127.0.0.1` ports, or new servers may get a public port.
 

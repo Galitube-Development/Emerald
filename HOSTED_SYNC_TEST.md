@@ -8,7 +8,7 @@ We are testing the new "Hosted Sync" feature of Emerald on my real shop and pane
 
 Already done:
 - Nightly `v2.4.0-nightly.43` is published.
-- The image `ghcr.io/galitube-developement/emerald-server:nightly` is public.
+- The image `ghcr.io/galitube-development/emerald-server:nightly` is public.
 
 Rules:
 - Start with read-only commands only.

@@ -14,6 +14,10 @@ Nightly. Pre-releases need no version bump: every push to `BetaAlpha` or `premad
 the next minor version with `-beta.N` or `-nightly.N` (counting from 1) (the five newest of each are kept),
 with notes from `## Unreleased`.
 
+## Unreleased
+
+- Docker: the server image is now at `ghcr.io/galitube-development/emerald-server`. The old address no longer works, so change it in your setup to get new versions.
+
 ## 2.6.0
 
 - Android: two widgets for the home screen. **Quick actions** starts a new note, opens today's note or goes to search with one tap; **Recently edited** lists the newest notes of the open vault. Long-press an empty spot on the home screen and choose **Widgets** to add them. Changes from other devices appear in them once Emerald has synced, which it does while it is open
@@ -108,7 +112,7 @@ with notes from `## Unreleased`.
 - **Settings › Hosted Sync**: rent a ready-made sync server from the Emerald shop if you'd rather not run one. It is optional, and every feature stays free.
 - Clicking an `emerald://pair` link (the shop's **Open in Emerald**, or a pairing link from another device) opens Emerald with the server and code filled in. You still press Pair and Connect.
 - The server logs a line when it starts listening, and answers `GET /health` without a token, for monitoring.
-- The server is available as a Docker image, `ghcr.io/galitube-developement/emerald-server`.
+- The server is available as a Docker image, `ghcr.io/galitube-development/emerald-server`.
 
 ## 2.3.2
 

@@ -49,7 +49,7 @@ export function installMock() {
       case "update_check":
         return {
           version: "2.4.0-nightly.38",
-          page: "https://github.com/Galitube-Developement/Emerald/releases",
+          page: "https://github.com/Galitube-Development/Emerald/releases",
           changes: [["2.4.0-nightly.38", "- The search field appears when you tap **Search**\n- In-app updates on Android"]],
           older: false,
           installable: true,

@@ -6,7 +6,7 @@
 <p><strong>Server address:</strong> <code>{{ $address }}</code></p>
 <p><strong>Connect your devices:</strong></p>
 <ol>
-  <li>Install Emerald from <a href="https://github.com/Galitube-Developement/Emerald/releases/latest">the download page</a>.</li>
+  <li>Install Emerald from <a href="https://github.com/Galitube-Development/Emerald/releases/latest">the download page</a>.</li>
   <li>Open <a href="{{ $url }}">your server's setup page</a> in the shop and press <em>Connect a device</em>.</li>
   <li>Press <em>Open in Emerald</em>, or scan the QR code with your phone, then press <em>Pair</em> and <em>Connect</em> in the app.</li>
 </ol>
