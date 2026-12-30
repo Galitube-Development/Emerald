@@ -14,7 +14,7 @@ Nightly. Pre-releases need no version bump: every push to `BetaAlpha` or `premad
 the next minor version with `-beta.N` or `-nightly.N` (counting from 1) (the five newest of each are kept),
 with notes from `## Unreleased`.
 
-## Unreleased
+## 2.6.0
 
 - Android: two widgets for the home screen. **Quick actions** starts a new note, opens today's note or goes to search with one tap; **Recently edited** lists the newest notes of the open vault. Long-press an empty spot on the home screen and choose **Widgets** to add them. Changes from other devices appear in them once Emerald has synced, which it does while it is open
 - Emerald in your browser: open **app.getemerald.de**, enter the address of your own server and sign in with a PIN from **Settings › Devices** or with your server token. You get your notes with tabs, preview, links, search, graph and shortcuts, like in the desktop app, and on a phone like in the Android app. Everything loads from your server over an encrypted connection, and the browser keeps no notes. It remembers your login only if you allow it, and **Settings › Devices** lists the signed-in browsers and signs them out. Your server needs this version and an `https://` address
