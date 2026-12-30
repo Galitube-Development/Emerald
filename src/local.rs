@@ -234,8 +234,10 @@ impl Local {
         let (a, b) = (self.path(from)?, self.path(to)?);
         ensure!(a.exists(), "\"{from}\" doesn't exist any more");
         self.same_kind(&a, to.trim_end_matches('/'))?;
-        // A case-only rename on a case-insensitive disk points at the same file.
-        ensure!(!b.exists() || from.eq_ignore_ascii_case(to), "\"{}\" already exists", to.trim_end_matches('/'));
+        // Where the case of a name doesn't count, changing only that points at the same file.
+        // Elsewhere it may be another note.
+        let same = || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y);
+        ensure!(!b.exists() || same(), "\"{}\" already exists", to.trim_end_matches('/'));
         if let Some(p) = b.parent() {
             fs::create_dir_all(p)?;
         }
@@ -455,6 +457,22 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let l = Local::new(d.path().to_owned());
         (d, l)
+    }
+
+    #[test]
+    fn changing_only_the_case_of_a_name_never_replaces_another_note() {
+        let (_d, v) = vault();
+        v.write("plan.md", "one").unwrap();
+        v.write("Plan.md", "two").unwrap();
+        if v.read("plan.md").unwrap() == "one" {
+            // Linux: these are two notes.
+            assert!(v.rename("plan.md", "Plan.md").is_err());
+            assert_eq!((v.read("plan.md").unwrap(), v.read("Plan.md").unwrap()), ("one".into(), "two".into()));
+        } else {
+            v.rename("plan.md", "Plan.md").unwrap();
+            v.rename("Plan.md", "PLAN.md").unwrap();
+            assert_eq!(v.tree().unwrap().files[0].path, "PLAN.md");
+        }
     }
 
     #[test]

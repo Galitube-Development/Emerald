@@ -71,8 +71,6 @@ impl Session {
         }
     }
 }
-/// Where the web app is.
-pub const APP: &str = "https://app.getemerald.de";
 /// A signed-in browser, as the server lists it to the owner.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Browser {

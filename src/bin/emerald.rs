@@ -6930,7 +6930,7 @@ impl Notebook {
             if ui.button("Open app.getemerald.de…").on_hover_text("Opens your browser and shows the address and PIN to sign in with").clicked() {
                 self.issue_code();
                 self.issued_web = true;
-                ui.ctx().open_url(egui::OpenUrl::new_tab(emerald::web::APP));
+                ui.ctx().open_url(egui::OpenUrl::new_tab(emerald::web::WEB_APP));
             }
         } else {
             ui.horizontal_wrapped(|ui| {
