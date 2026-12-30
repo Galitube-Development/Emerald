@@ -361,6 +361,7 @@ fn look(l: &Local, command: &str, a: &Args) -> Option<anyhow::Result<Value>> {
         match command {
             "tree" => value(l.tree()?),
             "index" => value(l.index()?),
+            "meta" => value(l.meta(&a.path)?),
             "read" => {
                 let bytes = l.bytes(&a.path)?;
                 let hash = bytes.as_deref().map(digest).unwrap_or_default();
@@ -376,7 +377,7 @@ fn look(l: &Local, command: &str, a: &Args) -> Option<anyhow::Result<Value>> {
             _ => value(l.trash_list()?),
         }
     };
-    matches!(command, "tree" | "index" | "read" | "exists" | "backlinks" | "outline" | "resolve" | "search" | "trash_list").then(run)
+    matches!(command, "tree" | "index" | "meta" | "read" | "exists" | "backlinks" | "outline" | "resolve" | "search" | "trash_list").then(run)
 }
 /// The commands that change the vault. Its lock is held.
 fn change(l: &Local, command: &str, a: &Args) -> Result<Value, ErrResp> {

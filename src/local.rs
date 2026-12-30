@@ -340,6 +340,15 @@ impl Local {
             .collect())
     }
 
+    /// The entry of one note in [`Local::index`], without reading all the others.
+    pub fn meta(&self, name: &str) -> Result<Option<NoteMeta>> {
+        let Some(bytes) = self.bytes(name)? else { return Ok(None) };
+        let text = String::from_utf8_lossy(&bytes);
+        let all: BTreeSet<String> = self.tree()?.files.into_iter().map(|f| f.path).collect();
+        let idx = notes::Links::new(&all);
+        Ok(Some(NoteMeta { path: name.to_owned(), title: notes::title(&text), tags: notes::tags(&text), links: idx.targets(name, &text) }))
+    }
+
     pub fn backlinks(&self, name: &str) -> Result<Vec<Backlink>> {
         let all = self.notes()?;
         let mut names: Vec<&String> = all.keys().collect();
@@ -487,6 +496,11 @@ mod tests {
         let idx = v.index().unwrap();
         let daily = idx.iter().find(|n| n.path.starts_with("Daily")).unwrap();
         assert_eq!(daily.links, vec!["Projects/Plan.md"]);
+        // One note on its own reads the same as in the whole index.
+        for n in &idx {
+            assert_eq!(format!("{:?}", v.meta(&n.path).unwrap()), format!("{:?}", Some(n)));
+        }
+        assert!(v.meta("Missing.md").unwrap().is_none());
         let back = v.backlinks("Projects/Plan.md").unwrap();
         assert_eq!(back[0].from, "Daily/2026-12-02.md");
         assert_eq!(back[0].context.as_deref(), Some("Worked on the plan today"));

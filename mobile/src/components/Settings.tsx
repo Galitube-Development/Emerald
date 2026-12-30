@@ -1,7 +1,7 @@
 // Settings in groups (Sync, General, Preferences, About), like the desktop's Settings window.
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useState } from "react";
-import { api, badName, errText, PLAY, type Channel, type People, type SyncInfo, type UpdateInfo, widgetRefresh } from "../api";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { api, badName, errText, PLAY, type Channel, type People, type SyncInfo, type UpdateInfo, WEB, widgetRefresh } from "../api";
 import { copy } from "../clipboard";
 import { haptic } from "../haptics";
 import { render } from "../markdown";
@@ -20,10 +20,12 @@ const ICONS: Record<Section, IconName> = {
   appearance: "theme",
   editor: "edit",
   gestures: "hand",
+  browser: "browser",
   about: "info",
 };
 // Google Play delivers the Play version's updates.
-const GROUPED = groups(PLAY);
+const GROUPED = groups(PLAY, WEB);
+const ThisBrowser = WEB ? lazy(() => import("../web/ThisBrowser")) : null;
 
 export function Settings({ section }: { section?: Section }) {
   const s = useStore();
@@ -39,6 +41,7 @@ export function Settings({ section }: { section?: Section }) {
     appearance: `${s.settings.theme[0].toUpperCase() + s.settings.theme.slice(1)} theme, colour, text size`,
     editor: "Line length, font",
     gestures: "Swipes and holds",
+    browser: "What is stored here, sign out",
     about: `Emerald ${s.view.version}`,
   };
   return (
@@ -77,6 +80,11 @@ export function Settings({ section }: { section?: Section }) {
         {at === "updates" && !PLAY && <UpdatesSection />}
         {at === "editor" && <EditorSection />}
         {at === "gestures" && <GesturesSection />}
+        {at === "browser" && ThisBrowser && (
+          <Suspense fallback={null}>
+            <ThisBrowser />
+          </Suspense>
+        )}
         {at === "about" && <AboutSection />}
       </div>
     </div>
@@ -437,13 +445,13 @@ function VaultsSection() {
       <div className="list">
         {s.view.vaults.map((v) => (
           <div key={v.name} className="vault-row static">
-            <Icon name={v.server ? "cloud" : "phone"} />
+            <Icon name={WEB ? "vault" : v.server ? "cloud" : "phone"} />
             <div>
               <div>
                 {v.name} {v.name === s.vault && <span className="badge">open</span>}
               </div>
               <div className="muted small">
-                {v.notes} notes · {v.server ? `syncs with ${v.server}` : "only on this phone"}
+                {v.notes} notes{WEB ? "" : v.server ? ` · syncs with ${v.server}` : " · only on this phone"}
               </div>
             </div>
             <div className="row">
@@ -452,19 +460,25 @@ function VaultsSection() {
                   Open
                 </button>
               )}
-              <button className="small ghost" onClick={() => remove(v.name)}>
-                Remove…
-              </button>
+              {!WEB && (
+                <button className="small ghost" onClick={() => remove(v.name)}>
+                  Remove…
+                </button>
+              )}
             </div>
           </div>
         ))}
       </div>
-      <button className="wide" onClick={create}>
-        <Icon name="plus" size={18} /> New vault…
-      </button>
-      <button className="wide" onClick={() => setAdding(true)}>
-        <Icon name="cloud" size={18} /> Open from server…
-      </button>
+      {!WEB && (
+        <>
+          <button className="wide" onClick={create}>
+            <Icon name="plus" size={18} /> New vault…
+          </button>
+          <button className="wide" onClick={() => setAdding(true)}>
+            <Icon name="cloud" size={18} /> Open from server…
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -573,9 +587,15 @@ function AboutSection() {
   return (
     <div className="section about">
       <img src="/emerald.png" width={72} height={72} alt="" />
-      <h2>Emerald for Android</h2>
-      <p className="muted">Version {s.view.version} · preview{PLAY ? " · updates through Google Play" : ""}</p>
-      <p>Your notes are plain Markdown files. They sync only with an Emerald server you run yourself. No account, no telemetry.</p>
+      <h2>Emerald {WEB ? "in the browser" : "for Android"}</h2>
+      <p className="muted">
+        {WEB ? "Emerald Server" : "Version"} {s.view.version} · preview{PLAY ? " · updates through Google Play" : ""}
+      </p>
+      <p>
+        {WEB
+          ? "Your notes are plain Markdown files on your own Emerald server. This page loads them from there over an encrypted connection and stores none of them. No account, no telemetry."
+          : "Your notes are plain Markdown files. They sync only with an Emerald server you run yourself. No account, no telemetry."}
+      </p>
     </div>
   );
 }

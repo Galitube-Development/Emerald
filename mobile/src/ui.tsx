@@ -139,6 +139,7 @@ interface AskOpts {
   value?: string;
   placeholder?: string;
   confirm?: string;
+  cancel?: string;
   danger?: boolean;
   /** Without an input field: a yes/no question. */
   noInput?: boolean;
@@ -180,6 +181,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setToasts((t) => [...t, { id, text, action, kind }].slice(-4));
     },
     error: (e) => {
+      // The web app shows its sign-in page for this.
+      if (e instanceof Error && "status" in e && e.status === 401) return;
       const text = typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
       ui.toast(text, undefined, "error");
     },
@@ -268,7 +271,7 @@ function Dialog({ p, close }: { p: Pending; close: () => void }) {
         {problem && typed && <p className="error-text">{problem}</p>}
         <div className="dialog-buttons">
           <button className="ghost" onClick={() => done(null)}>
-            Cancel
+            {p.cancel ?? "Cancel"}
           </button>
           <button className={p.danger ? "danger" : "primary"} disabled={problem !== null} onClick={ok}>
             {p.confirm ?? "OK"}

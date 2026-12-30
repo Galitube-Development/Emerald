@@ -2219,3 +2219,28 @@ html.scanning body > *:not(.scanner) {
   color: var(--md-on-surface);
   font: 400 16px/1.6 var(--font);
 }
+
+/* ------------------------------------------------------------------ web app */
+/* Signing in (web/Gate.tsx). */
+.center-text {
+  text-align: center;
+}
+.found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--md-primary);
+}
+.found > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--md-on-surface);
+}
+.secret {
+  -webkit-text-security: disc;
+}
+/* Signing in again, over the app and whatever is open in it. */
+.page.again {
+  z-index: 60;
+}

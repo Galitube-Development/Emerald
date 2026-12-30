@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, leaf, openedFile, PLAY, widgetTap, type AppView, type OpenedFile } from "./api";
+import { api, leaf, openedFile, PLAY, WEB, widgetTap, type AppView, type OpenedFile } from "./api";
 import { Compare } from "./components/Compare";
 import { FileView } from "./components/FileView";
 import { BrowsePage, HomeLevel, useEdgeSwipe } from "./components/Browse";
@@ -11,6 +11,7 @@ import { Settings } from "./components/Settings";
 import { Trash } from "./components/Trash";
 import { Welcome } from "./components/Welcome";
 import { StoreProvider, useStore, type Theme } from "./store";
+import { storage } from "./storage";
 import { applyTheme, type Seed } from "./theme";
 import { UIProvider, useUI } from "./ui";
 import { tapStep, type WidgetTap } from "./widgets";
@@ -26,7 +27,7 @@ export function App() {
 /** The saved theme, for the screens shown before a vault is open. */
 function bootTheme() {
   try {
-    const st = JSON.parse(localStorage.getItem("emerald.settings") ?? "{}");
+    const st = JSON.parse(storage.getItem("emerald.settings") ?? "{}");
     const light = st.theme === "light" || ((st.theme ?? "system") === "system" && matchMedia("(prefers-color-scheme: light)").matches);
     applyTheme(st.accent ?? "emerald", !light);
   } catch {
@@ -109,18 +110,18 @@ function useUpdateNotice() {
   const s = useStore();
   const ui = useUI();
   useEffect(() => {
-    // Google Play updates its own version.
-    if (PLAY) return;
+    // Google Play updates its own version, and the web app is always the newest.
+    if (PLAY || WEB) return;
     const KEY = "emerald.updateChecked";
     // Not on the first day: someone who just installed doesn't need an update notice.
-    const first = Number(localStorage.getItem("emerald.firstRun") ?? 0) || (localStorage.setItem("emerald.firstRun", String(Date.now())), Date.now());
+    const first = Number(storage.getItem("emerald.firstRun") ?? 0) || (storage.setItem("emerald.firstRun", String(Date.now())), Date.now());
     if (Date.now() - first < 86_400_000) return;
-    if (Date.now() - Number(localStorage.getItem(KEY) ?? 0) < 86_400_000) return;
+    if (Date.now() - Number(storage.getItem(KEY) ?? 0) < 86_400_000) return;
     const t = setTimeout(() => {
       api
         .updateCheck()
         .then((u) => {
-          localStorage.setItem(KEY, String(Date.now()));
+          storage.setItem(KEY, String(Date.now()));
           if (u && !u.older) ui.toast(`Emerald ${u.version} is available`, { label: "View", run: () => s.setOverlay({ kind: "settings", section: "updates" }) });
         })
         .catch(() => undefined);

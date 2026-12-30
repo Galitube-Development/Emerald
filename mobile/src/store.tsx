@@ -1,10 +1,11 @@
 // App-wide state: the open vault, its files and link index, the open note with
 // back/forward history, sync status and settings, plus the note actions every screen uses.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, onSynced, onSyncError, badName, conflictOriginal, errText, folderOf, leaf, stem, widgetRefresh, type AppView, type NoteMeta, type SyncInfo, type SyncResult, type Tree } from "./api";
+import { api, onSynced, onSyncError, badName, conflictOriginal, errText, folderOf, leaf, stem, widgetRefresh, WEB, type AppView, type NoteMeta, type SyncInfo, type SyncResult, type Tree } from "./api";
 import { copy } from "./clipboard";
 import { haptic } from "./haptics";
 import type { Section } from "./settingsNav";
+import { storage } from "./storage";
 import type { Seed } from "./theme";
 import { useUI } from "./ui";
 import { bundled } from "./widgets";
@@ -65,8 +66,13 @@ interface Store {
   focusPending: React.MutableRefObject<"start" | "end" | null>;
   settings: Settings;
   sync: { state: SyncState; message: string; last: Date | null; info: SyncInfo | null };
-  /** Ask the open note's editor to write pending changes now. */
-  flush: React.MutableRefObject<() => Promise<void>>;
+  /** Ask the open note's editor to write pending changes now. False if that didn't work: the
+   *  note must stay open then, or its text would be lost. */
+  flush: React.MutableRefObject<() => Promise<boolean>>;
+  /** A rename on its way; saving waits for it, to write to the new name. */
+  renaming: React.MutableRefObject<Promise<unknown>>;
+  /** Tells the open note's editor that notes were renamed. */
+  moved: React.MutableRefObject<(map: (path: string) => string) => void>;
 
   setTab: (t: Tab) => void;
   setQuery: (q: string) => void;
@@ -78,7 +84,8 @@ interface Store {
   setSettings: (p: Partial<Settings>) => void;
   refresh: () => Promise<void>;
   refreshApp: () => Promise<void>;
-  openNote: (path: string, opts?: { line?: number }) => Promise<void>;
+  /** Resolves to false if the note couldn't be opened. `reload`: also when it is open already. */
+  openNote: (path: string, opts?: { line?: number; reload?: boolean }) => Promise<boolean>;
   openLink: (from: string, target: string) => Promise<void>;
   back: () => void;
   forward: () => void;
@@ -97,6 +104,8 @@ interface Store {
   syncNow: (quiet?: boolean) => Promise<void>;
   /** Called after a save so a connected vault syncs once typing pauses. */
   scheduleSync: () => void;
+  /** The open note was saved. */
+  saved: (path: string) => void;
   switchVault: (name: string) => Promise<void>;
 }
 
@@ -108,7 +117,7 @@ export const useStore = () => useContext(Ctx);
 
 function loadSettings(): Settings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("emerald.settings") ?? "{}") };
+    return { ...DEFAULTS, ...JSON.parse(storage.getItem("emerald.settings") ?? "{}") };
   } catch {
     return DEFAULTS;
   }
@@ -129,7 +138,9 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [settings, setAll] = useState(loadSettings);
   const [sync, setSync] = useState<Store["sync"]>({ state: "off", message: "", last: null, info: null });
-  const flush = useRef<() => Promise<void>>(async () => {});
+  const flush = useRef<() => Promise<boolean>>(async () => true);
+  const renaming = useRef<Promise<unknown>>(Promise.resolve());
+  const moved = useRef<(map: (path: string) => string) => void>(() => undefined);
   const pendingLine = useRef<number | null>(null);
   const syncTimer = useRef(0);
   // Fixed for this provider: switching vaults mounts a fresh one (see App.tsx).
@@ -144,7 +155,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const setSettings = (p: Partial<Settings>) =>
     setAll((s) => {
       const n = { ...s, ...p };
-      localStorage.setItem("emerald.settings", JSON.stringify(n));
+      storage.setItem("emerald.settings", JSON.stringify(n));
       return n;
     });
 
@@ -168,16 +179,23 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const saveRecent = (f: (r: string[]) => string[]) =>
     setRecent((r) => {
       const n = f(r).slice(0, 20);
-      localStorage.setItem(RECENT, JSON.stringify(n));
+      storage.setItem(RECENT, JSON.stringify(n));
       return n;
     });
   const remember = (p: string) => saveRecent((r) => [p, ...r.filter((x) => x !== p)]);
-  const openNote = async (path: string, opts?: { line?: number }) => {
-    await flush.current();
-    if (!(await api.exists(path))) {
-      await api.write(path, "");
-      await refresh();
+  const openNote = async (path: string, opts?: { line?: number; reload?: boolean }) => {
+    try {
+      // The web app asks the server only about notes it doesn't list.
+      if (!(WEB && notes.includes(path)) && !(await api.exists(path))) {
+        await api.write(path, "");
+        await refresh();
+      }
+    } catch (e) {
+      ui.error(e);
+      return false;
     }
+    // Right before the note changes, so nothing typed until then is missed.
+    if (!(await flush.current())) return false;
     pendingLine.current = opts?.line ?? null;
     // From the home screen a note starts a new trail; from a note, Back returns to it.
     const fresh = openRef.current === null;
@@ -187,9 +205,10 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
       const stack = fresh ? [path] : [...h.stack.slice(0, h.at + 1), path].slice(-50);
       return { stack, at: stack.length - 1 };
     });
-    if (opts?.line !== undefined) setReload((r) => r + 1);
+    if (opts?.line !== undefined || opts?.reload) setReload((r) => r + 1);
     remember(path);
     setOverlay(null);
+    return true;
   };
   const openLink = async (from: string, target: string) => {
     try {
@@ -212,32 +231,35 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     }
   };
   const closeNote = async () => {
-    await flush.current();
+    if (!(await flush.current())) return;
     setHome(true);
     setHist({ stack: [], at: -1 });
   };
   const step = (d: number) => {
-    void flush.current().then(() =>
+    void flush.current().then((ok) => {
+      if (!ok) return;
       setHist((h) => {
         const at = Math.max(0, Math.min(h.stack.length - 1, h.at + d));
         if (at !== h.at) remember(h.stack[at]);
         return { ...h, at };
-      }),
-    );
+      });
+    });
   };
 
   // ---------------------------------------------------------------- note actions
   const replacePath = (from: string, to: string) => {
     const map = (p: string) => (p === from ? to : from.endsWith("/") && p.startsWith(from) ? to + p.slice(from.length) : p);
     setHist((h) => ({ ...h, stack: h.stack.map(map) }));
+    moved.current(map);
     saveRecent((r) => [...new Set(r.map(map))]);
   };
   const renameTo = async (path: string, to: string) => {
     if (to === path) return true;
     try {
-      await flush.current();
-      await api.rename(path, to);
-      replacePath(path, to);
+      if (!(await flush.current())) return false;
+      const done = api.rename(path, to).then(() => replacePath(path, to));
+      renaming.current = done.catch(() => undefined);
+      await done;
       await refresh();
       return true;
     } catch (e) {
@@ -261,7 +283,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     try {
       const p = await api.createNote(folder);
       await refresh();
-      await openNote(p);
+      if (!(await openNote(p))) return;
       // Let the title be typed straight away, as Ctrl+N does on the desktop. The title
       // picks this up when it appears; then Enter moves on to the text.
       setTitlePending(true);
@@ -282,6 +304,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   };
   const duplicate = async (path: string) => {
     try {
+      if (path === openRef.current && !(await flush.current())) return;
       const p = await api.duplicate(path);
       await refresh();
       await openNote(p);
@@ -291,7 +314,8 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   };
   const remove = async (path: string) => {
     try {
-      if (path === openRef.current) await flush.current();
+      const at = openRef.current;
+      if (at && (at === path || (path.endsWith("/") && at.startsWith(path))) && !(await flush.current())) return;
       const file = await api.trash(path);
       haptic.warning();
       // Drop the note (or every note in the folder) from the history.
@@ -342,8 +366,9 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const applySync = async (r: SyncResult) => {
     setSync((s) => ({ ...s, state: "idle", message: r.message, last: new Date() }));
     if (r.received > 0 || r.conflicts > 0) {
-      await refresh();
+      // First the open note: until it shows the new version, typing continues in the old one.
       if (openRef.current && r.receivedFiles.includes(openRef.current)) setReload((x) => x + 1);
+      await refresh();
     }
     if (r.conflicts > 0) {
       haptic.warning();
@@ -355,7 +380,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     if (syncing.current) return;
     syncing.current = true;
     try {
-      await flush.current();
+      if (!(await flush.current())) return;
       setSync((s) => ({ ...s, state: s.info ? "syncing" : "off" }));
       const r = await api.syncNow();
       if (r) {
@@ -372,9 +397,26 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     }
   };
   const scheduleSync = () => {
+    // The web app writes to the server directly.
+    if (WEB) return;
     widgets.soon();
     clearTimeout(syncTimer.current);
     syncTimer.current = window.setTimeout(() => void syncNow(true), 3000);
+  };
+
+  const saved = (path: string) => {
+    scheduleSync();
+    if (!WEB) return;
+    // The phone shows new tags and links after a sync; here only this note is read again.
+    setSync((s) => (s.state === "error" ? { ...s, state: "idle", message: "" } : s));
+    api
+      .meta(path)
+      .then((m) => {
+        if (!m) return;
+        setIndex((all) => (all.some((n) => n.path === path) ? all.map((n) => (n.path === path ? m : n)) : [...all, m]));
+        setTree((t) => ({ ...t, files: t.files.map((f) => (f.path === path ? { ...f, modified: Date.now() } : f)) }));
+      })
+      .catch(() => undefined);
   };
 
   // Load the vault: files, sync settings, the note open last time.
@@ -384,14 +426,14 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     setHome(true);
     let r: string[] = [];
     try {
-      r = JSON.parse(localStorage.getItem(RECENT) ?? "[]");
+      r = JSON.parse(storage.getItem(RECENT) ?? "[]");
     } catch {
       /* start empty */
     }
     // The note open last time, from before the home screen existed.
-    const last = localStorage.getItem(`emerald.last.${vault}`);
+    const last = storage.getItem(`emerald.last.${vault}`);
     if (last && !r.includes(last)) r.unshift(last);
-    localStorage.removeItem(`emerald.last.${vault}`);
+    storage.removeItem(`emerald.last.${vault}`);
     setRecent(r.filter((p) => typeof p === "string"));
     (async () => {
       await refresh();
@@ -414,6 +456,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     const h = () => {
       if (document.visibilityState !== "hidden") return;
       void flush.current().then(() => {
+        if (WEB) return;
         // At once: timers stop while Emerald is in the background.
         widgets.now();
         if (sync.info) void syncNow(true);
@@ -425,7 +468,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
 
   const switchVault = async (name: string) => {
     try {
-      await flush.current();
+      if (!(await flush.current())) return;
       await api.vaultOpen(name);
       await refreshApp();
       setOverlay(null);
@@ -460,6 +503,8 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     settings,
     sync,
     flush,
+    renaming,
+    moved,
     pendingLine,
     setTab,
     setQuery,
@@ -494,6 +539,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     daily,
     syncNow,
     scheduleSync,
+    saved,
     switchVault,
   };
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

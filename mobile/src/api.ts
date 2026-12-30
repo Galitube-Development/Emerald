@@ -1,7 +1,10 @@
 // Typed wrappers around the Rust commands in src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { conflictName } from "./conflict";
 import type { WidgetTap } from "./widgets";
+
+export { conflictOriginal } from "./conflict";
 
 export interface VaultInfo {
   name: string;
@@ -18,6 +21,9 @@ export interface AppView {
 /** The Google Play version (`STORE=play` in build-apk.sh): Play delivers its updates, so
  *  Settings › Updates and the daily update check are left out. */
 export const PLAY = import.meta.env.VITE_STORE === "play";
+/** The web app (`npm run build:web`): Emerald in a browser, straight from the person's server.
+ *  What runs only there is in src/web. */
+export const WEB = import.meta.env.MODE === "web";
 /** Which releases Settings › Updates offers. */
 export type Channel = "Stable" | "Beta" | "Nightly";
 /** A newer release found by the update check. */
@@ -93,7 +99,13 @@ export const api = {
 
   tree: () => invoke<Tree>("tree"),
   read: (path: string) => invoke<string>("note_read", { path }),
+  /** The text for the editor. Once the editor shows it, call `opened`: from then on what is
+   *  saved counts as made from this version. */
+  open: (path: string) => invoke<string>(WEB ? "note_open" : "note_read", { path }),
+  opened: (path: string) => void (WEB && invoke("note_opened", { path })),
   write: (path: string, text: string) => invoke<void>("note_write", { path, text }),
+  /** Keep a text next to its note, which another device changed meanwhile. */
+  keepCopy: (path: string, text: string) => (WEB ? invoke<void>("note_keep", { path, text }) : invoke<void>("note_write", { path: conflictName(path), text })),
   exists: (path: string) => invoke<boolean>("note_exists", { path }),
   createNote: (folder: string) => invoke<string>("note_create", { folder }),
   createFolder: (path: string) => invoke<void>("folder_create", { path }),
@@ -105,6 +117,8 @@ export const api = {
   trashDelete: (file: string) => invoke<void>("trash_delete", { file }),
   trashEmpty: () => invoke<void>("trash_empty"),
   index: () => invoke<NoteMeta[]>("index"),
+  /** One note's entry in the index (web app only). */
+  meta: (path: string) => invoke<NoteMeta | null>("meta", { path }),
   backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),
   outline: (path: string) => invoke<Heading[]>("outline", { path }),
   resolve: (from: string, target: string) => invoke<string>("resolve", { from, target }),
@@ -156,11 +170,6 @@ export const folderOf = (p: string) => {
   return i < 0 ? "" : p.slice(0, i + 1);
 };
 export const isNote = (p: string) => p.endsWith(".md");
-/** `Notes/Idea-conflict-0123456789abcdef.md` -> `Notes/Idea.md`. */
-export function conflictOriginal(p: string): string | null {
-  const m = /^(.*)-conflict-[0-9a-f]{16}(\.[^./]+)$/i.exec(p);
-  return m ? m[1] + m[2] : null;
-}
 /** The characters the server refuses in a name. */
 export function badName(name: string): string | null {
   for (const part of name.split("/")) {
@@ -191,7 +200,7 @@ export function fuzzy(hay: string, q: string): number | null {
 }
 
 /** Whether this device can scan QR codes (the camera plugin exists only on phones). */
-export const canScan = /Android|iPhone|iPad/i.test(navigator.userAgent);
+export const canScan = !WEB && /Android|iPhone|iPad/i.test(navigator.userAgent);
 
 /** Open the camera and return the text of the first QR code seen, or null when the
  *  person backs out. Throws when camera access is refused. */

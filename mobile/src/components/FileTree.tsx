@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { conflictOriginal, isNote, leaf, stem, type FileInfo } from "../api";
 import { useLongPress, useSwipeRow } from "../gestures";
 import { Icon } from "../icons";
+import { storage } from "../storage";
 import { useStore } from "../store";
 import { ActionSheet, Sheet, useUI, type Action } from "../ui";
 
@@ -56,7 +57,7 @@ function build(files: FileInfo[], dirs: string[], sort: string): Node {
 export function FileTree() {
   const s = useStore();
   const key = `emerald.folded.${s.vault}`;
-  const [folded, setFolded] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(key) ?? "[]")));
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(JSON.parse(storage.getItem(key) ?? "[]")));
   const [menu, setMenu] = useState<Node | null>(null);
   const [moving, setMoving] = useState<Node | null>(null);
   const tree = useMemo(() => build(s.tree.files, s.tree.dirs, s.settings.sort), [s.tree, s.settings.sort]);
@@ -65,7 +66,7 @@ export function FileTree() {
       const n = new Set(f);
       if (n.has(p)) n.delete(p);
       else n.add(p);
-      localStorage.setItem(key, JSON.stringify([...n]));
+      storage.setItem(key, JSON.stringify([...n]));
       return n;
     });
 

@@ -1,7 +1,7 @@
 // Settle a sync conflict part by part: for each stretch that differs, keep the other
 // device's version, this phone's, or both. Same idea as the desktop's Compare window.
 import { useEffect, useMemo, useState } from "react";
-import { api, conflictOriginal, leaf } from "../api";
+import { api, conflictOriginal, leaf, WEB } from "../api";
 import { lineDiff, type Hunk } from "../diff";
 import { haptic } from "../haptics";
 import { useStore } from "../store";
@@ -16,7 +16,7 @@ export function Compare({ copy }: { copy: string }) {
   const [texts, setTexts] = useState<{ theirs: string; mine: string } | null>(null);
   const [picks, setPicks] = useState<Record<number, Pick>>({});
   useEffect(() => {
-    void Promise.all([api.read(original), api.read(copy)]).then(([theirs, mine]) => setTexts({ theirs, mine }));
+    Promise.all([api.read(original), api.read(copy)]).then(([theirs, mine]) => setTexts({ theirs, mine }), ui.error);
   }, [copy]);
   const hunks: Hunk[] = useMemo(() => (texts ? lineDiff(texts.theirs, texts.mine) : []), [texts]);
   const changed = hunks.map((h, i) => ("theirs" in h ? i : -1)).filter((i) => i >= 0);
@@ -33,7 +33,7 @@ export function Compare({ copy }: { copy: string }) {
 
   const save = async (text: string) => {
     try {
-      await s.flush.current();
+      if (!(await s.flush.current())) return;
       const p = await api.conflictResolve(copy, text);
       haptic.success();
       ui.toast(`Resolved conflict in ${leaf(p)}`);
@@ -41,7 +41,7 @@ export function Compare({ copy }: { copy: string }) {
       s.scheduleSync();
       const next = s.conflicts.find((c) => c !== copy);
       if (next) s.setOverlay({ kind: "compare", copy: next });
-      else await s.openNote(p);
+      else await s.openNote(p, { reload: true });
     } catch (e) {
       ui.error(e);
     }
@@ -63,11 +63,11 @@ export function Compare({ copy }: { copy: string }) {
               ) : (
                 <div key={i} className="hunk">
                   <button className={"side theirs" + ((picks[i] ?? "theirs") !== "mine" ? " on" : "")} onClick={() => setPicks({ ...picks, [i]: "theirs" })}>
-                    <span className="label">Other device</span>
+                    <span className="label">{WEB ? "In the note" : "Other device"}</span>
                     <pre>{h.theirs.join("\n") || "(nothing)"}</pre>
                   </button>
                   <button className={"side mine" + ((picks[i] ?? "theirs") !== "theirs" ? " on" : "")} onClick={() => setPicks({ ...picks, [i]: "mine" })}>
-                    <span className="label">This phone</span>
+                    <span className="label">{WEB ? "In the copy" : "This phone"}</span>
                     <pre>{h.mine.join("\n") || "(nothing)"}</pre>
                   </button>
                   <button className={"small both" + (picks[i] === "both" ? " on" : "")} onClick={() => setPicks({ ...picks, [i]: "both" })}>
@@ -81,7 +81,7 @@ export function Compare({ copy }: { copy: string }) {
             <button className="ghost" onClick={close}>
               Decide later
             </button>
-            <button onClick={() => save(texts.mine)}>Keep this phone's</button>
+            <button onClick={() => save(texts.mine)}>{WEB ? "Keep the copy's text" : "Keep this phone's"}</button>
             <button className="primary" onClick={() => save(merged())}>
               Save merged note
             </button>

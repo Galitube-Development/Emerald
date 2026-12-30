@@ -18,6 +18,7 @@ import {
   Folder,
   FolderInput,
   FolderPlus,
+  Globe,
   Hand,
   Heading,
   House,
@@ -30,6 +31,7 @@ import {
   List,
   ListChecks,
   ListTree,
+  LogOut,
   Menu,
   MonitorSmartphone,
   Pencil,
@@ -112,6 +114,8 @@ const icons = {
   devices: MonitorSmartphone,
   hand: Hand,
   text: Type,
+  browser: Globe,
+  leave: LogOut,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

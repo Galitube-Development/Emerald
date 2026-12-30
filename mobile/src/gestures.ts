@@ -1,28 +1,32 @@
 // Touch gestures: long press, horizontal swipe, pull to refresh, drag to dismiss.
-// Each hook returns props to spread on an element. They use pointer events, so they also
-// work with a mouse while trying the app on a computer.
+// Each hook returns props to spread on an element. A mouse has its own ways: a right click
+// where a finger rests, and dragging moves nothing to the Trash.
 import { useRef, type PointerEvent as RPointerEvent } from "react";
 import { flingDirection } from "./fling";
 import { haptic } from "./haptics";
 
 type PE = RPointerEvent<HTMLElement>;
 
-/** Call `onLong` after the finger rests ~450 ms without moving; `onTap` for a short tap. */
+/** Call `onLong` after the finger rests ~450 ms without moving, or on a right click; `onTap`
+ *  for a short tap. */
 export function useLongPress(onLong: (e: { x: number; y: number }) => void, onTap?: () => void, ms = 450) {
   const s = useRef<{ x: number; y: number; t: number; fired: boolean; moved: boolean } | null>(null);
+  const mouse = useRef(false);
   const cancel = () => {
     if (s.current) clearTimeout(s.current.t);
   };
   return {
     onPointerDown: (e: PE) => {
+      mouse.current = e.pointerType === "mouse";
       if (e.button !== 0) return;
       const st = { x: e.clientX, y: e.clientY, fired: false, moved: false, t: 0 };
+      s.current = st;
+      if (mouse.current) return;
       st.t = window.setTimeout(() => {
         st.fired = true;
         haptic.press();
         onLong({ x: st.x, y: st.y });
       }, ms);
-      s.current = st;
     },
     onPointerMove: (e: PE) => {
       const st = s.current;
@@ -44,6 +48,7 @@ export function useLongPress(onLong: (e: { x: number; y: number }) => void, onTa
     onContextMenu: (e: React.MouseEvent) => {
       // Android shows its own menu on long press over text; ours replaces it.
       e.preventDefault();
+      if (mouse.current) onLong({ x: e.clientX, y: e.clientY });
     },
   };
 }
@@ -56,6 +61,7 @@ export function useSwipeRow(onSwipe: () => void, threshold = 110) {
   const s = useRef<{ x: number; y: number; dx: number; locked: "h" | "v" | null; el: HTMLElement; armed: boolean } | null>(null);
   return {
     onPointerDown: (e: PE) => {
+      if (e.pointerType === "mouse") return;
       s.current = { x: e.clientX, y: e.clientY, dx: 0, locked: null, el: e.currentTarget, armed: false };
     },
     onPointerMove: (e: PE) => {

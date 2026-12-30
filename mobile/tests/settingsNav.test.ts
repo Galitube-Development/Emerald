@@ -5,8 +5,8 @@ import { GROUPS, groups, LABELS } from "../src/settingsNav.ts";
 
 test("every section once", () => {
   const all = GROUPS.flatMap(([, ids]) => ids);
-  assert.equal(all.length, 8);
-  assert.equal(new Set(all).size, 8);
+  assert.equal(all.length, 9);
+  assert.equal(new Set(all).size, 9);
   for (const id of all) assert.ok(LABELS[id], `label for ${id}`);
 });
 
@@ -16,7 +16,17 @@ test("play hides updates", () => {
 });
 
 test("group names", () => {
-  assert.deepEqual(GROUPS.map(([n]) => n), ["Sync", "General", "Preferences", "About"]);
+  assert.deepEqual(GROUPS.map(([n]) => n), ["Sync", "General", "Preferences", "Web app", "About"]);
+});
+
+test("the phone doesn't list the web app's page, and the web app nothing about phones or sync", () => {
+  for (const play of [true, false]) assert.ok(!groups(play).flatMap(([, ids]) => ids).includes("browser"));
+  assert.deepEqual(groups(false, true), [
+    ["General", ["vaults"]],
+    ["Preferences", ["appearance", "editor"]],
+    ["Web app", ["browser"]],
+    ["About", ["about"]],
+  ]);
 });
 
 test("every overlay section is a page", () => {
