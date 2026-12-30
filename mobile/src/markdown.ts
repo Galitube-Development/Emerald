@@ -61,11 +61,25 @@ const md = new Marked({
   },
 });
 
+// Links written as HTML work like the others: a tap opens them in Emerald. With an address of
+// their own, the browser would open it by itself, and a note's name would go to a website.
+DOMPurify.addHook("afterSanitizeAttributes", (el) => {
+  if (!/^(a|area)$/i.test(el.tagName)) return;
+  const href = el.getAttribute("href") ?? el.getAttribute("xlink:href");
+  el.removeAttribute("href");
+  el.removeAttribute("xlink:href");
+  if (href !== null) el.setAttribute("data-href", href);
+});
+
 export function render(src: string): string {
   taskIndex = 0;
   // Block references (` ^k3x9qa` at a line end) are for links, not for reading.
   const html = md.parse(escapeTaskNumbers(src.replace(/ \^[a-z0-9]{6}$/gm, "")), { async: false }) as string;
-  return DOMPurify.sanitize(html, { ADD_ATTR: ["data-target", "data-tag", "data-task", "data-href", "data-heading"] });
+  return DOMPurify.sanitize(html, {
+    ADD_ATTR: ["data-target", "data-tag", "data-task", "data-href", "data-heading"],
+    // A note's own styles would change the whole app.
+    FORBID_TAGS: ["style"],
+  });
 }
 
 /** Flip the `n`th task checkbox (`- [ ]` / `- [x]`) in the Markdown source. */

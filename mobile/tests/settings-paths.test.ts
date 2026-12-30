@@ -16,6 +16,7 @@ const ALLOWED = [
   "Settings › Hosted Sync",
   "Settings › Vaults",
   "Settings › Vaults › Open from server",
+  "Settings › Vaults › Connect to a server…",
   "Settings › Vaults › Import a folder",
   "Settings › System",
   "Settings › Updates",
@@ -28,6 +29,9 @@ const ALLOWED = [
   "Settings › Templates",
   "Settings › Unique note",
   "Settings › File recovery",
+  "Settings › Experimental",
+  "Settings › Experimental › AI connection",
+  "Settings › This browser", // only in the web app
   "Settings › About",
   "Settings › Apps", // Windows' own Settings, in SERVER_SETUP.md
 ];

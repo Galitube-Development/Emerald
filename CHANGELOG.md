@@ -25,6 +25,7 @@ with notes from `## Unreleased`.
 - More kinds of lists: bullets (•), dashes (–), arrows (›) and numbered lists (1. 2. 3.). On the computer, right-click in the editor › **List style**, use the command palette, or type `/` at the start of a line (with the Slash commands plugin on); on Android, tap **List** above the keyboard. It changes the line you're on or all selected lines; pick the same kind again to turn the list off
 - Lists written with `*` now show dashes and lists written with `+` show arrows, in the preview on the computer and in the editor on Android; lists written with `-` keep their dots. The text of your notes doesn't change
 - Android: in the preview, a task with a link or bold text stays on one line instead of breaking into columns
+- Android: links to websites and e-mail addresses in a note open when you tap them
 - On the computer, a right-click on selected text in the editor keeps the selection, so **Copy link to selected text** works from the menu
 - On the computer, pressing Enter after a task in a numbered or arrow list starts the next task with an empty checkbox
 - Android: typing in long notes and moving the cursor is smoother, and the graph stops redrawing once it has settled

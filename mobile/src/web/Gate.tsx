@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { App } from "../App";
 import { errText } from "../api";
 import { Icon } from "../icons";
+import { logo } from "../logo";
 import { keep } from "../storage";
 import { UIProvider, useUI } from "../ui";
 import { desk } from "../wide";
@@ -157,7 +158,7 @@ const host = (url: string) => url.replace(/^https:\/\//, "");
 function Welcome({ text, children }: { text: string; children: ReactNode }) {
   return (
     <div className="welcome">
-      <img src="/emerald.png" width={88} height={88} alt="" />
+      <img src={logo} width={88} height={88} alt="" />
       <h1>Emerald</h1>
       <p className="muted">{text}</p>
       <div className="choices">{children}</div>

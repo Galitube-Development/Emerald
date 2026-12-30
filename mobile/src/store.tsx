@@ -161,7 +161,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const openRef = useRef(open);
   openRef.current = open;
 
-  const [tabs, setTabs] = useState<string[]>([]);
+  const [allTabs, setTabs] = useState<string[]>([]);
   // A note opens in a tab of its own, next to the one it was opened from.
   const lastTab = useRef<string | null>(null);
   useEffect(() => {
@@ -191,6 +191,8 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const refreshApp = useCallback(async () => setView(await api.appState()), []);
 
   const notes = useMemo(() => tree.files.filter((f) => f.path.endsWith(".md")).map((f) => f.path), [tree]);
+  // Opening a note that is gone makes a new one, so a note deleted elsewhere loses its tab.
+  const tabs = useMemo(() => allTabs.filter((p) => p === open || notes.includes(p)), [allTabs, notes, open]);
   const conflicts = useMemo(() => tree.files.map((f) => f.path).filter((p) => conflictOriginal(p) !== null), [tree]);
 
   // ---------------------------------------------------------------- navigation
@@ -202,12 +204,15 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
       return n;
     });
   const remember = (p: string) => saveRecent((r) => [p, ...r.filter((x) => x !== p)]);
+  /** A new note is for typing, which the reading view doesn't show. */
+  const toEdit = () => settings.view === "read" && setSettings({ view: "edit" });
   const openNote = async (path: string, opts?: { line?: number; reload?: boolean }) => {
     try {
       // The web app asks the server only about notes it doesn't list.
       if (!(WEB && notes.includes(path)) && !(await api.exists(path))) {
         await api.write(path, "");
         await refresh();
+        toEdit();
       }
     } catch (e) {
       ui.error(e);
@@ -319,6 +324,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
       const p = await api.createNote(folder);
       await refresh();
       if (!(await openNote(p))) return;
+      toEdit();
       // Let the title be typed straight away, as Ctrl+N does on the desktop. The title
       // picks this up when it appears; then Enter moves on to the text.
       setTitlePending(true);
@@ -393,6 +399,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
       const p = await api.daily();
       await refresh();
       focusPending.current = "end";
+      toEdit();
       await openNote(p);
     } catch (e) {
       ui.error(e);

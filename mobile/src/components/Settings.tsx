@@ -6,6 +6,7 @@ import { copy } from "../clipboard";
 import { haptic } from "../haptics";
 import { render } from "../markdown";
 import { Icon, type IconName } from "../icons";
+import { logo } from "../logo";
 import { groups, LABELS, type Section } from "../settingsNav";
 import { useStore, type Theme } from "../store";
 import { roles, SEEDS, type Seed } from "../theme";
@@ -239,7 +240,11 @@ function InBrowser({ server }: { server: string }) {
     <>
       <h3>Emerald in your browser</h3>
       <p className="muted small">
-        Use your notes on a computer without Emerald, at <b>app.getemerald.de</b>. The browser loads them from your server over an encrypted connection and doesn't keep them.
+        Use your notes on a computer without Emerald, at{" "}
+        <button className="link-btn" onClick={() => void openUrl("https://app.getemerald.de").catch(() => undefined)}>
+          app.getemerald.de
+        </button>
+        . The browser loads them from your server over an encrypted connection and doesn't keep them.
       </p>
       {problem && <p className="muted small">{problem}</p>}
       {!problem && !secure && (
@@ -658,7 +663,7 @@ function AboutSection() {
   const s = useStore();
   return (
     <div className="section about">
-      <img src="/emerald.png" width={72} height={72} alt="" />
+      <img src={logo} width={72} height={72} alt="" />
       <h2>Emerald {WEB ? "in the browser" : "for Android"}</h2>
       <p className="muted">
         {WEB ? "Emerald Server" : "Version"} {s.view.version} · preview{PLAY ? " · updates through Google Play" : ""}
