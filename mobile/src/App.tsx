@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, openedFile, PLAY, type AppView, type OpenedFile } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { api, leaf, openedFile, PLAY, widgetTap, type AppView, type OpenedFile } from "./api";
 import { Compare } from "./components/Compare";
 import { FileView } from "./components/FileView";
 import { BrowsePage, HomeLevel, useEdgeSwipe } from "./components/Browse";
@@ -13,6 +13,7 @@ import { Welcome } from "./components/Welcome";
 import { StoreProvider, useStore, type Theme } from "./store";
 import { applyTheme, type Seed } from "./theme";
 import { UIProvider, useUI } from "./ui";
+import { tapStep, type WidgetTap } from "./widgets";
 
 export function App() {
   return (
@@ -63,7 +64,13 @@ function useOpenedFile() {
     void ask();
     const back = () => document.visibilityState === "visible" && void ask();
     document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
+    // A tap on a home screen widget wants what it asked for in front; the file saves itself.
+    const close = () => setCurrent(null);
+    window.addEventListener("emerald:close-file", close);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("emerald:close-file", close);
+    };
   }, []);
   return { current, n, close: () => setCurrent(null) };
 }
@@ -122,10 +129,64 @@ function useUpdateNotice() {
   }, []);
 }
 
+/** A tap waiting for its vault to open: switching vaults mounts a new Shell, which runs it. */
+let waitingTap: { tap: WidgetTap; since: number } | null = null;
+
+/** Do what was tapped on a home screen widget: asked for once the vault is open, and each time
+ *  Emerald comes back to the front (Android delivers a tap to the running app). */
+function useWidgetTaps() {
+  const s = useStore();
+  const ui = useUI();
+  const latest = useRef(s);
+  latest.current = s;
+  useEffect(() => {
+    const run = async (tap: WidgetTap) => {
+      const s = latest.current;
+      const step = tapStep(
+        tap,
+        s.vault,
+        s.view.vaults.map((v) => v.name),
+      );
+      if (step === "gone") return ui.toast(`The vault "${tap.vault}" is no longer on this phone`);
+      if (step === "switch") {
+        waitingTap = { tap, since: Date.now() };
+        return s.switchVault(tap.vault!);
+      }
+      window.dispatchEvent(new Event("emerald:close-file"));
+      if (tap.action === "new") return s.newNote();
+      if (tap.action === "today") return s.daily();
+      if (tap.action === "search") return s.browse("search", "");
+      if (!tap.path) return;
+      // Opening a missing note would create it again.
+      if (await api.exists(tap.path)) return s.openNote(tap.path);
+      ui.toast(`"${leaf(tap.path)}" is no longer in this vault`);
+      await s.refresh();
+    };
+    const ask = async () => {
+      const waiting = waitingTap;
+      waitingTap = null;
+      // An old one belongs to a vault that couldn't be opened; it must not run much later.
+      const tap = (await widgetTap()) ?? (waiting && Date.now() - waiting.since < 10_000 ? waiting.tap : null);
+      if (tap) await run(tap);
+    };
+    const go = () => void ask().catch((e) => ui.error(e));
+    const back = () => document.visibilityState === "visible" && go();
+    go();
+    document.addEventListener("visibilitychange", back);
+    // Home and straight back on a tap: Android may not have hidden the page in between.
+    window.addEventListener("focus", go);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", go);
+    };
+  }, []);
+}
+
 function Shell({ onVaultsChanged }: { onVaultsChanged: () => void }) {
   const s = useStore();
   useTheme(s.settings.theme, s.settings.accent, s.settings.textSize);
   useUpdateNotice();
+  useWidgetTaps();
   useEdgeSwipe();
   // Tapping a #tag in a note (and the old search event) opens Search.
   useEffect(() => {

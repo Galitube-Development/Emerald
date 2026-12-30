@@ -1,12 +1,13 @@
 // App-wide state: the open vault, its files and link index, the open note with
 // back/forward history, sync status and settings, plus the note actions every screen uses.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, onSynced, onSyncError, badName, conflictOriginal, errText, folderOf, leaf, stem, type AppView, type NoteMeta, type SyncInfo, type SyncResult, type Tree } from "./api";
+import { api, onSynced, onSyncError, badName, conflictOriginal, errText, folderOf, leaf, stem, widgetRefresh, type AppView, type NoteMeta, type SyncInfo, type SyncResult, type Tree } from "./api";
 import { copy } from "./clipboard";
 import { haptic } from "./haptics";
 import type { Section } from "./settingsNav";
 import type { Seed } from "./theme";
 import { useUI } from "./ui";
+import { bundled } from "./widgets";
 
 export type Theme = "system" | "dark" | "light";
 export type SortBy = "name" | "modified" | "created";
@@ -99,6 +100,9 @@ interface Store {
   switchVault: (name: string) => Promise<void>;
 }
 
+/** The home screen widgets list the vault's notes; bring them up to date after changes. */
+const widgets = bundled(() => void widgetRefresh().catch(() => undefined), 1500);
+
 const Ctx = createContext<Store>(null!);
 export const useStore = () => useContext(Ctx);
 
@@ -149,6 +153,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
       const [t, i] = await Promise.all([api.tree(), api.index()]);
       setTree(t);
       setIndex(i);
+      widgets.soon();
     } catch (e) {
       ui.error(e);
     }
@@ -367,6 +372,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     }
   };
   const scheduleSync = () => {
+    widgets.soon();
     clearTimeout(syncTimer.current);
     syncTimer.current = window.setTimeout(() => void syncNow(true), 3000);
   };
@@ -406,7 +412,12 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   // Save and sync when the app goes to the background.
   useEffect(() => {
     const h = () => {
-      if (document.visibilityState === "hidden") void flush.current().then(() => sync.info && syncNow(true));
+      if (document.visibilityState !== "hidden") return;
+      void flush.current().then(() => {
+        // At once: timers stop while Emerald is in the background.
+        widgets.now();
+        if (sync.info) void syncNow(true);
+      });
     };
     document.addEventListener("visibilitychange", h);
     return () => document.removeEventListener("visibilitychange", h);

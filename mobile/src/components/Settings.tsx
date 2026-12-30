@@ -1,7 +1,7 @@
 // Settings in groups (Sync, General, Preferences, About), like the desktop's Settings window.
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
-import { api, badName, errText, PLAY, type Channel, type People, type SyncInfo, type UpdateInfo } from "../api";
+import { api, badName, errText, PLAY, type Channel, type People, type SyncInfo, type UpdateInfo, widgetRefresh } from "../api";
 import { copy } from "../clipboard";
 import { haptic } from "../haptics";
 import { render } from "../markdown";
@@ -387,6 +387,7 @@ function VaultsSection() {
     if (choice === null) return;
     try {
       await api.vaultRemove(name, choice === name);
+      void widgetRefresh().catch(() => undefined);
       await s.refreshApp();
     } catch (e) {
       ui.error(e);

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    style="@style/WidgetRow"
+    android:background="@drawable/widget_row">
+
+    <TextView
+        android:id="@+id/widget_row_title"
+        style="@style/WidgetRowTitle" />
+
+    <TextView
+        android:id="@+id/widget_row_time"
+        style="@style/WidgetRowTime" />
+</LinearLayout>

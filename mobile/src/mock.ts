@@ -3,6 +3,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 /** The ?openfile sample file is handed over once, like Android does. */
 let openedShown = false;
+/** Like the ?widget tap. */
+let widgetTapped = false;
 
 const files = new Map<string, { text: string; modified: number }>();
 const now = Date.now();
@@ -161,6 +163,13 @@ export function installMock() {
       case "save_opened_file":
         console.log("saved opened file", args);
         return null;
+      // A tap on a home screen widget: add ?widget=new, today, search or a note's path.
+      case "widget_tap": {
+        const w = new URLSearchParams(location.search).get("widget");
+        if (!w || widgetTapped) return null;
+        widgetTapped = true;
+        return w.endsWith(".md") ? { action: "note", vault: "Notes", path: w } : { action: w };
+      }
       case "torch":
         return { on: !!(args as { on?: boolean }).on, available: true };
       case "plugin:barcode-scanner|cancel":

@@ -1,6 +1,7 @@
 // Typed wrappers around the Rust commands in src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { WidgetTap } from "./widgets";
 
 export interface VaultInfo {
   name: string;
@@ -250,4 +251,13 @@ export function openedFile(): Promise<OpenedFile | null> {
 }
 export function saveOpenedFile(uri: string, text: string): Promise<void> {
   return invoke("save_opened_file", { uri, text });
+}
+
+/** What was tapped on a home screen widget, once; null when nothing was. */
+export function widgetTap(): Promise<WidgetTap | null> {
+  return invoke("widget_tap");
+}
+/** Show the current notes in the home screen widgets. */
+export function widgetRefresh(): Promise<void> {
+  return invoke("widget_refresh");
 }

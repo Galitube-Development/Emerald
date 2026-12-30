@@ -16,6 +16,7 @@ with notes from `## Unreleased`.
 
 ## Unreleased
 
+- Android: two widgets for the home screen. **Quick actions** starts a new note, opens today's note or goes to search with one tap; **Recently edited** lists the newest notes of the open vault. Long-press an empty spot on the home screen and choose **Widgets** to add them. Changes from other devices appear in them once Emerald has synced, which it does while it is open
 - Share single vaults with someone else: under **Settings › Devices**, tick the vaults and make a code. The person who uses it sees and edits only those vaults, and you can end their access at any time. Your server needs this version too. Devices that are already paired keep access to every vault
 - Only notes (`.md`) sync now. Pictures and other files stay on the computer they are on; nothing that was already synced is deleted. Update all your devices together with the server: an older Emerald stops with a sync error when it tries to upload another kind of file
 - Android: swipe sideways on the home screen to change tabs, and swipe right in a note to go back to your notes. Swiping over a wide table or code block scrolls it instead of leaving the note

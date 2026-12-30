@@ -792,6 +792,60 @@ fn save_opened_file(handle: tauri::AppHandle, uri: String, text: String) -> Resu
     }
 }
 
+#[cfg(target_os = "android")]
+struct Widgets(tauri::plugin::PluginHandle<tauri::Wry>);
+
+/// The home screen widgets. The Kotlin half (android/WidgetPlugin.kt and Widgets.kt, copied by
+/// build-apk.sh) draws them from the vault folder, also while Emerald isn't running, and
+/// hands over what was tapped.
+#[cfg(target_os = "android")]
+fn widget_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("widgets")
+        .setup(|app, api| {
+            let h = api.register_android_plugin(ANDROID_PACKAGE, "WidgetPlugin")?;
+            app.manage(Widgets(h));
+            Ok(())
+        })
+        .build()
+}
+
+/// What was tapped on a widget: `new`, `today`, `search`, or `note` with its vault and path.
+#[derive(Serialize, Deserialize, Default)]
+struct WidgetTap {
+    action: Option<String>,
+    vault: Option<String>,
+    path: Option<String>,
+}
+
+/// The tap waiting to be acted on, once.
+#[tauri::command]
+fn widget_tap(handle: tauri::AppHandle) -> Result<Option<WidgetTap>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let t: WidgetTap = handle.state::<Widgets>().0.run_mobile_plugin("pending", serde_json::json!({})).map_err(|e| e.to_string())?;
+        Ok(t.action.is_some().then_some(t))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = handle;
+        Ok(None)
+    }
+}
+
+/// The vault changed: draw the widgets again.
+#[tauri::command]
+fn widget_refresh(handle: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        handle.state::<Widgets>().0.run_mobile_plugin::<serde_json::Value>("refresh", serde_json::json!({})).map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = handle;
+        Ok(())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -802,7 +856,7 @@ pub fn run() {
     }
     #[cfg(target_os = "android")]
     {
-        builder = builder.plugin(torch_plugin()).plugin(open_file_plugin());
+        builder = builder.plugin(torch_plugin()).plugin(open_file_plugin()).plugin(widget_plugin());
     }
     #[cfg(all(target_os = "android", not(play)))]
     {
@@ -820,6 +874,8 @@ pub fn run() {
             torch,
             opened_file,
             save_opened_file,
+            widget_tap,
+            widget_refresh,
             app_state,
             vault_restore,
             vault_open,

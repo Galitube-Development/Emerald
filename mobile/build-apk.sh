@@ -72,6 +72,21 @@ kotlin OpenFilePlugin.kt
 grep -q 'text/markdown' "$manifest" ||
   sed -i '0,/<\/activity>/s#</activity>#    <intent-filter>\n                <action android:name="android.intent.action.VIEW" />\n                <action android:name="android.intent.action.EDIT" />\n                <category android:name="android.intent.category.DEFAULT" />\n                <data android:scheme="content" />\n                <data android:scheme="file" />\n                <data android:mimeType="text/markdown" />\n                <data android:mimeType="text/x-markdown" />\n                <data android:mimeType="text/plain" />\n            </intent-filter>\n        </activity>#' "$manifest"
 grep -q 'text/markdown' "$manifest"
+# The home screen widgets (android/Widgets.kt, WidgetPlugin.kt; their layouts are in
+# android/res, copied below). Only Android itself may ask for the list's rows.
+kotlin Widgets.kt
+kotlin WidgetPlugin.kt
+widget() { printf '        <receiver android:name=".%s" android:exported="false" android:label="@string/%s_name">\n            <intent-filter>\n                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n            </intent-filter>\n            <meta-data android:name="android.appwidget.provider" android:resource="@xml/%s" />\n        </receiver>\n' "$1" "$2" "$2"; }
+widgets=$(mktemp)
+{
+  widget ActionsWidget widget_actions
+  widget RecentWidget widget_recent
+  printf '        <service android:name=".WidgetListService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />\n'
+} > "$widgets"
+awk -v add="$widgets" '/<\/application>/ { while ((getline line < add) > 0) print line } { print }' "$manifest" > "$widgets.xml"
+mv "$widgets.xml" "$manifest"
+rm "$widgets"
+grep -q 'WidgetListService' "$manifest"
 # The scanner's flashlight, which needs CameraX at compile time (the scanner plugin brings
 # the same version at run time).
 kotlin TorchPlugin.kt
@@ -84,6 +99,7 @@ grep -q 'cache-path' src-tauri/gen/android/app/src/main/res/xml/file_paths.xml
 printf '%s\n' "-keep class $pkg.InstallerPlugin { *; }" "-keep class $pkg.InstallArgs { *; }" \
   "-keep class $pkg.TorchPlugin { *; }" "-keep class $pkg.TorchArgs { *; }" \
   "-keep class $pkg.OpenFilePlugin { *; }" "-keep class $pkg.SaveFileArgs { *; }" \
+  "-keep class $pkg.WidgetPlugin { *; }" \
   >> src-tauri/gen/android/app/proguard-rules.pro
 # The QR scanner's ML Kit starts its parts by reflection, through their no-argument
 # constructors. R8 (full mode) drops those constructors, ML Kit then never starts and the
@@ -93,7 +109,8 @@ printf '%s\n' '-keep class * implements com.google.firebase.components.Component
   >> src-tauri/gen/android/app/proguard-rules.pro
 npx tauri icon ../assets/emerald-512.png
 # Launcher icons that look like the Play icon (android/make-icons.py): `tauri icon` fills the
-# whole adaptive-icon foreground, so Android's mask cut into the gem.
+# whole adaptive-icon foreground, so Android's mask cut into the gem. Also the widgets'
+# layouts, colours and icons.
 cp -r android/res/. src-tauri/gen/android/app/src/main/res/
 
 if [[ -n "$play" ]]; then
