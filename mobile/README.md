@@ -64,6 +64,16 @@ Android project and declares them in its manifest. `npm run dev:mock` with `?wid
 The GitHub Actions workflow `.github/workflows/android.yml` builds a debug APK on every push
 to `mobile-android`; download it from the run's artifacts and install it on your phone.
 
+## Web app
+
+`npm run build:web` builds the web app for app.getemerald.de into `dist-web`, with the
+headers for Cloudflare Pages (`_headers`). It is the same interface; `src/web` replaces the
+Rust side with requests to the user's own server (`/web` in the root crate's `src/web.rs`) and
+adds the login and the desktop layout. Nothing in `src/web` ends up in the Android app.
+
+It needs a server with an `https://` address that allows the page's origin: set
+`EMERALD_WEB_ORIGIN` on the server when the page doesn't run at `https://app.getemerald.de`.
+
 ## Google Play version
 
 `STORE=play bash build-apk.sh` builds the version for Google Play: a signed app bundle
