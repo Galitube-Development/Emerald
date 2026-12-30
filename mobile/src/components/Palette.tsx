@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { folderOf, fuzzy, leaf, stem, WEB } from "../api";
 import { Icon, type IconName } from "../icons";
 import { useStore } from "../store";
-import { useBack, useUI } from "../ui";
+import { arrows, useBack, useUI } from "../ui";
 
 interface Cmd {
   icon: IconName;
@@ -17,6 +17,7 @@ export function Palette() {
   const ui = useUI();
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const close = () => s.setOverlay(null);
   useBack(true, close);
   useEffect(() => input.current?.focus(), []);
@@ -76,7 +77,7 @@ export function Palette() {
   const exact = s.notes.some((n) => stem(n).toLowerCase() === q.trim().toLowerCase() || leaf(n).toLowerCase() === q.trim().toLowerCase());
 
   return (
-    <div className="palette">
+    <div className="palette" onKeyDown={(e) => arrows(e, list.current)}>
       <div className="palette-head">
         <button className="icon-btn" onClick={close} aria-label="Close">
           <Icon name="back" />
@@ -92,7 +93,7 @@ export function Palette() {
           }
         }} />
       </div>
-      <div className="palette-list">
+      <div className="palette-list" ref={list}>
         {q.trim() && !exact && (
           <button className="palette-row" onClick={() => s.openNote(q.trim().replace(/\.md$/, "") + ".md")}>
             <Icon name="plus" size={18} />

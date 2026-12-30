@@ -10,10 +10,12 @@ import {
   Check,
   ChevronRight,
   Cloud,
+  Columns2,
   Copy,
   CopyPlus,
   Ellipsis,
   Eye,
+  Files,
   FileText,
   Folder,
   FolderInput,
@@ -34,6 +36,8 @@ import {
   LogOut,
   Menu,
   MonitorSmartphone,
+  PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
   QrCode,
@@ -116,6 +120,10 @@ const icons = {
   text: Type,
   browser: Globe,
   leave: LogOut,
+  files: Files,
+  side: PanelLeft,
+  panel: PanelRight,
+  beside: Columns2,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

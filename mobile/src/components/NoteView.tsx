@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, badName, errText, folderOf, leaf, WEB } from "../api";
 import { useFling } from "../gestures";
 import { Icon } from "../icons";
+import { setLive } from "../live";
 import { useStore } from "../store";
+import { useDesk } from "../wide";
 import { ActionSheet, Empty, useBack, useUI } from "../ui";
 import { MovePicker } from "./FileTree";
 import { Editor } from "./Editor";
@@ -115,6 +117,7 @@ export function NoteView() {
         dirty.current = false;
         api.opened(path);
         latest.current = { path, text: () => text };
+        setLive(latest.current.text, true);
         reloaded.current = s.reload;
         setShown({ path, text, n: ++opens.current });
         return;
@@ -154,16 +157,18 @@ export function NoteView() {
     // From an editor that a newer version just replaced.
     if (n !== opens.current) return;
     latest.current = { ...latest.current, text: t };
+    setLive(t);
     dirty.current = true;
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void save(false), 1000);
   };
 
   const fling = useFling(s.canForward ? s.forward : undefined, s.canBack ? s.back : () => s.browse("notes"));
+  const D = useDesk();
   if (!s.open || shown?.path !== s.open) {
     return (
       <main className="note">
-        <TopBar title={null} onMore={() => undefined} />
+        {!D && <TopBar title={null} onMore={() => undefined} />}
         {problem && (
           <Empty icon="warn" title="This note couldn't be opened">
             <p className="muted">{problem}</p>
@@ -179,8 +184,14 @@ export function NoteView() {
   const path = s.open;
   const meta = s.index.find((n) => n.path === path);
   return (
-    <main className={"note" + (scrolled ? " scrolled" : "")}>
-      <TopBar title={path} onMore={() => setMenu(true)} />
+    <main className={"note" + (scrolled ? " scrolled" : "") + (D ? ` view-${s.settings.view}` : "")}>
+      {D ? (
+        <D.Head onMore={() => setMenu(true)}>
+          <Title path={path} />
+        </D.Head>
+      ) : (
+        <TopBar title={path} onMore={() => setMenu(true)} />
+      )}
       <div className={"note-scroll" + (s.settings.readable ? " readable" : "")} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)} {...fling}>
         <Editor key={shown.n} path={path} text={shown.text} onChange={(t) => change(shown.n, t)} mono={s.settings.monoEditor} />
         {meta && meta.links.length > 0 && (
@@ -193,6 +204,7 @@ export function NoteView() {
           </div>
         )}
       </div>
+      {D && s.settings.view !== "edit" && <D.Reading path={path} />}
       {menu && (
         <ActionSheet
           title={leaf(path)}

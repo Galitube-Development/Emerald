@@ -14,6 +14,7 @@ import { StoreProvider, useStore, type Theme } from "./store";
 import { storage } from "./storage";
 import { applyTheme, type Seed } from "./theme";
 import { UIProvider, useUI } from "./ui";
+import { useDesk } from "./wide";
 import { tapStep, type WidgetTap } from "./widgets";
 
 export function App() {
@@ -200,9 +201,18 @@ function Shell({ onVaultsChanged }: { onVaultsChanged: () => void }) {
     if (s.view.current !== s.vault || s.view.vaults.length === 0) onVaultsChanged();
   }, [s.view]);
   const o = s.overlay;
+  const D = useDesk();
+  // The note stays the same one, in the same place, when the window gets wider or narrower:
+  // its text and cursor must not go.
   return (
-    <div className="shell">
-      {s.open ? <NoteView /> : <HomeLevel />}
+    <div className={"shell" + (D ? " desk" : "")}>
+      {D && <D.Side />}
+      {D && <D.Tabs />}
+      {s.open ? <NoteView /> : D ? <D.Start /> : <HomeLevel />}
+      {D && <D.Panel />}
+      {D && <D.Status />}
+      {D && <D.Keys />}
+      {D && o && (o.kind === "settings" || o.kind === "palette") && <div className="shade" onClick={() => s.setOverlay(null)} />}
       {o?.kind === "browse" && <BrowsePage tab={o.tab} />}
       {o?.kind === "palette" && <Palette />}
       {o?.kind === "graph" && <Graph />}

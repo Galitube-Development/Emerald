@@ -7,6 +7,7 @@ import { haptic } from "../haptics";
 import { Icon } from "../icons";
 import { useStore } from "../store";
 import { useBack } from "../ui";
+import { isWide } from "../wide";
 
 interface N {
   id: string;
@@ -121,6 +122,7 @@ export function Graph() {
       ticks++;
     };
 
+    const font = getComputedStyle(document.documentElement).getPropertyValue("--font");
     const draw = () => {
       const { x, y, k } = view.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -137,7 +139,7 @@ export function Graph() {
         ctx.lineTo(b.x, b.y);
       }
       ctx.stroke();
-      ctx.font = `${11 / Math.max(k, 0.6)}px Roboto, system-ui, sans-serif`;
+      ctx.font = `${11 / Math.max(k, 0.6)}px ${font}`;
       ctx.textAlign = "center";
       for (const p of nodes) {
         const r = 4 + Math.min(8, Math.sqrt(p.deg) * 2);
@@ -268,7 +270,7 @@ export function Graph() {
         onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
         onWheel={(e) => (view.current.k = Math.max(0.2, Math.min(4, view.current.k * (e.deltaY < 0 ? 1.1 : 0.9))))}
       />
-      <div className="graph-hint muted small">{nodes.length} notes · {edges.length} links · pinch to zoom</div>
+      <div className="graph-hint muted small">{nodes.length} notes · {edges.length} links · {isWide() ? "scroll" : "pinch"} to zoom</div>
       {picked && (
         <div className="graph-card">
           <div>

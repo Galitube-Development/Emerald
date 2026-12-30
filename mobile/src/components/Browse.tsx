@@ -128,7 +128,7 @@ export function BrowsePage({ tab }: { tab: "notes" | "search" }) {
   );
 }
 
-function NotesActions() {
+export function NotesActions() {
   const s = useStore();
   const [sortMenu, setSortMenu] = useState(false);
   return (
@@ -198,8 +198,18 @@ function NotesScreen() {
   );
 }
 
+/** Every tag and how many notes have it, the most used first. */
+export function useTags(): Array<[string, number]> {
+  const { index } = useStore();
+  return useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of index) for (const t of n.tags) m.set(t, (m.get(t) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [index]);
+}
+
 /** Search notes; before you type, the tags to search by. */
-function SearchScreen({ onBack }: { onBack?: () => void }) {
+export function SearchScreen({ onBack }: { onBack?: () => void }) {
   const s = useStore();
   const input = useRef<HTMLInputElement>(null);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -231,11 +241,7 @@ function SearchScreen({ onBack }: { onBack?: () => void }) {
       clearTimeout(t);
     };
   }, [query, s.tree]);
-  const tags = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const n of s.index) for (const t of n.tags) m.set(t, (m.get(t) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [s.index]);
+  const tags = useTags();
 
   return (
     <>

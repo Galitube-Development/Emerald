@@ -7,10 +7,15 @@ import { errText } from "../api";
 import { Icon } from "../icons";
 import { keep } from "../storage";
 import { UIProvider, useUI } from "../ui";
+import { desk } from "../wide";
 import { address, find } from "./address";
 import { browserName } from "./browser";
+import * as Desk from "./Desk";
 import { LEFT, remote, signOut } from "./connection";
 import { Problem, type Key } from "./remote";
+import "./web.css";
+
+desk.parts = Desk;
 
 const GUIDE = "https://github.com/Galitube-Developement/Emerald/blob/main/SERVER_SETUP.md";
 const HTTPS_GUIDE = `${GUIDE}#3-connect-over-a-network`;

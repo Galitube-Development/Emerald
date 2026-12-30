@@ -4,14 +4,20 @@ import { keep } from "../storage";
 import { useUI } from "../ui";
 import { remote, signOut } from "./connection";
 
-export default function ThisBrowser() {
+/** Sign out, but not by accident and not with unsaved text. */
+export function useLeave() {
   const s = useStore();
   const ui = useUI();
-  const saved = keep!.login();
-  const a = remote.account;
-  const leave = async () => {
+  return async (ask = false) => {
+    if (ask && !(await ui.confirm("Sign out?", "Your notes stay on your server. Everything stored in this browser is removed.", "Sign out"))) return;
     if ((await s.flush.current()) || (await ui.confirm("Sign out anyway?", "What you typed last hasn't reached the server and would be lost.", "Sign out", true))) await signOut();
   };
+}
+
+export default function ThisBrowser() {
+  const saved = keep!.login();
+  const a = remote.account;
+  const leave = useLeave();
   return (
     <div className="section">
       <h3>Signed in</h3>

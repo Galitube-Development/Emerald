@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, onSynced, onSyncError, badName, conflictOriginal, errText, folderOf, leaf, stem, widgetRefresh, WEB, type AppView, type NoteMeta, type SyncInfo, type SyncResult, type Tree } from "./api";
 import { copy } from "./clipboard";
+import { isWide } from "./wide";
 import { haptic } from "./haptics";
 import type { Section } from "./settingsNav";
 import { storage } from "./storage";
@@ -20,8 +21,13 @@ export interface Settings {
   readable: boolean;
   monoEditor: boolean;
   sort: SortBy;
+  /** The web app's desktop layout: the note as text, with the preview beside it, or only the
+   *  preview; and whether the sidebar and the links show. */
+  view: "edit" | "beside" | "read";
+  side: boolean;
+  panel: boolean;
 }
-const DEFAULTS: Settings = { theme: "system", accent: "emerald", textSize: 16, readable: true, monoEditor: false, sort: "name" };
+const DEFAULTS: Settings = { theme: "system", accent: "emerald", textSize: 16, readable: true, monoEditor: false, sort: "name", view: "edit", side: true, panel: true };
 
 /** The screens of the bottom navigation bar, shown while no note is open. */
 export type Tab = "home" | "notes" | "search" | "more";
@@ -48,6 +54,9 @@ interface Store {
   conflicts: string[];
   /** The open note; null on the home screen. */
   open: string | null;
+  /** The notes in tabs, in the web app's desktop layout. */
+  tabs: string[];
+  closeTab: (path: string) => Promise<void>;
   /** Notes opened lately, newest first, for the home screen. */
   recent: string[];
   canBack: boolean;
@@ -152,6 +161,16 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const openRef = useRef(open);
   openRef.current = open;
 
+  const [tabs, setTabs] = useState<string[]>([]);
+  // A note opens in a tab of its own, next to the one it was opened from.
+  const lastTab = useRef<string | null>(null);
+  useEffect(() => {
+    if (!WEB || !open) return;
+    const at = lastTab.current;
+    lastTab.current = open;
+    setTabs((t) => (t.includes(open) ? t : at && t.includes(at) ? t.flatMap((p) => (p === at ? [p, open] : [p])) : [...t, open]));
+  }, [open]);
+
   const setSettings = (p: Partial<Settings>) =>
     setAll((s) => {
       const n = { ...s, ...p };
@@ -235,6 +254,20 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     setHome(true);
     setHist({ stack: [], at: -1 });
   };
+  const closeTab = async (path: string) => {
+    if (path === openRef.current) {
+      const i = tabs.indexOf(path);
+      const next = tabs[i + 1] ?? tabs[i - 1];
+      if (next) {
+        if (!(await openNote(next))) return;
+      } else {
+        await closeNote();
+        // Its text couldn't be saved, so it is still open.
+        if (!(await flush.current())) return;
+      }
+    }
+    setTabs((t) => t.filter((p) => p !== path));
+  };
   const step = (d: number) => {
     void flush.current().then((ok) => {
       if (!ok) return;
@@ -250,6 +283,8 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   const replacePath = (from: string, to: string) => {
     const map = (p: string) => (p === from ? to : from.endsWith("/") && p.startsWith(from) ? to + p.slice(from.length) : p);
     setHist((h) => ({ ...h, stack: h.stack.map(map) }));
+    setTabs((t) => [...new Set(t.map(map))]);
+    if (lastTab.current) lastTab.current = map(lastTab.current);
     moved.current(map);
     saveRecent((r) => [...new Set(r.map(map))]);
   };
@@ -327,7 +362,9 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
         if (keep.length === 0) setHome(true);
         return { stack: keep, at: at >= 0 ? at : keep.length - 1 };
       });
-      saveRecent((r) => r.filter((p) => p !== path && !(path.endsWith("/") && p.startsWith(path))));
+      const gone = (p: string) => p === path || (path.endsWith("/") && p.startsWith(path));
+      saveRecent((r) => r.filter((p) => !gone(p)));
+      setTabs((t) => t.filter((p) => !gone(p)));
       await refresh();
       scheduleSync();
       ui.toast(`Moved ${path.endsWith("/") ? leaf(path.slice(0, -1)) : leaf(path)} to Trash`, {
@@ -423,6 +460,7 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
   useEffect(() => {
     if (!vault) return;
     setHist({ stack: [], at: -1 });
+    setTabs([]);
     setHome(true);
     let r: string[] = [];
     try {
@@ -490,6 +528,8 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     notes,
     conflicts,
     open,
+    tabs,
+    closeTab,
     recent,
     canBack: !!open && hist.at > 0,
     canForward: hist.at < hist.stack.length - 1,
@@ -511,8 +551,9 @@ export function StoreProvider({ view: initial, children }: { view: AppView; chil
     browse: (t, q) => {
       if (q !== undefined) setQuery(q);
       if (t === "search" && !q) setSearchFocus((n) => n + 1);
-      if (openRef.current) setOverlay({ kind: "browse", tab: t });
+      if (openRef.current && !isWide()) setOverlay({ kind: "browse", tab: t });
       else {
+        if (isWide() && !settings.side) setSettings({ side: true });
         setOverlay(null);
         setTab(t);
       }
