@@ -5,7 +5,7 @@
 //! hash is kept, in `.emerald/access.json` in the server folder, next to the vaults it opens.
 //! An entry counts only while the server token it was made under is in use, so changing that
 //! token locks everyone out, as it always did.
-use super::{atomic, bad, digest, vault_name, ErrResp, Scope, Vault};
+use super::{atomic, bad, bearer, digest, vault_name, ErrResp, Scope, Vault};
 use axum::{
     extract::{Path as UrlPath, State},
     http::{HeaderMap, StatusCode},
@@ -69,22 +69,33 @@ fn load(v: &Vault) -> anyhow::Result<Vec<Entry>> {
 fn save(v: &Vault, all: &[Entry]) -> Result<(), ErrResp> {
     atomic(&store(&v.root), &serde_json::to_vec_pretty(all).map_err(bad)?).map_err(bad)
 }
+/// The list, for deciding who gets in. A server error rather than 401, so a passing read
+/// problem doesn't look like revoked access.
+fn entries(v: &Vault) -> Result<Vec<Entry>, ErrResp> {
+    load(v).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Couldn't read the access list: {e}")))
+}
+/// Whose token this is: `Some(None)` is the owner's, `None` nobody's.
+pub(crate) fn holder(v: &Vault, token: &str) -> Result<Option<Option<Guest>>, ErrResp> {
+    if token.is_empty() {
+        return Ok(None);
+    }
+    if v.is_token(token) {
+        return Ok(Some(None));
+    }
+    let hash = digest(token.as_bytes());
+    Ok(entries(v)?.into_iter().find(|e| e.token == hash).map(|e| Some(e.guest)))
+}
+/// The vaults someone may use now; `None` when their access was taken away.
+pub(crate) fn vaults_of(v: &Vault, id: &str) -> Result<Option<Vec<String>>, ErrResp> {
+    Ok(entries(v)?.into_iter().find(|e| e.guest.id == id).map(|e| e.guest.vaults))
+}
 /// Who the request's token belongs to, or 401.
 pub(crate) fn who(v: &Vault, h: &HeaderMap) -> Result<Access, ErrResp> {
-    if v.auth(h) {
-        return Ok(Access::Owner);
+    match bearer(h).map_or(Ok(None), |t| holder(v, t))? {
+        Some(None) => Ok(Access::Owner),
+        Some(Some(g)) => Ok(Access::Guest(g.vaults)),
+        None => Err((StatusCode::UNAUTHORIZED, "Authentication required".into())),
     }
-    let sent = h.get("authorization").and_then(|t| t.to_str().ok()).and_then(|t| t.strip_prefix("Bearer "));
-    if let Some(t) = sent.filter(|t| !t.is_empty()) {
-        let hash = digest(t.as_bytes());
-        // A server error rather than 401, so a passing read problem doesn't look like
-        // revoked access.
-        let all = load(v).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Couldn't read the access list: {e}")))?;
-        if let Some(e) = all.into_iter().find(|e| e.token == hash) {
-            return Ok(Access::Guest(e.guest.vaults));
-        }
-    }
-    Err((StatusCode::UNAUTHORIZED, "Authentication required".into()))
 }
 /// Let the request through only if its token opens this vault.
 pub(crate) fn check_vault(v: &Vault, h: &HeaderMap, s: &Scope) -> Result<(), ErrResp> {

@@ -13,6 +13,7 @@ import { Icon, type IconName } from "../icons";
 import { LIST_STYLES, applyListStyle, listStyleOf, type ListStyle } from "../lists";
 import { livePreview, type LiveHandlers } from "../livepreview";
 import { useStore } from "../store";
+import { isWide } from "../wide";
 
 /** Open `[[` link at the caret: where the name starts and what was typed so far. */
 function pickAt(line: string, col: number): { at: number; q: string } | null {
@@ -62,6 +63,8 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
   const [depth, setDepth] = useState({ undo: 0, redo: 0 });
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const wrapRef = useRef<(mark: string) => void>(() => undefined);
+  const pickKey = useRef<(key: string) => boolean>(() => false);
 
   // Lower-case names a [[link]] can use for each note, so live preview can dim links to
   // missing notes without searching every note for every link on every redraw.
@@ -104,7 +107,14 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
         extensions: [
           history(),
           markdown({ base: markdownLanguage }),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          // A keyboard's usual shortcuts for what the buttons do.
+          keymap.of([
+            ...["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].map((key) => ({ key, run: () => pickKey.current(key) })),
+            { key: "Mod-b", run: () => (wrapRef.current("**"), true) },
+            { key: "Mod-i", run: () => (wrapRef.current("*"), true) },
+            ...defaultKeymap,
+            ...historyKeymap,
+          ]),
           EditorView.lineWrapping,
           placeholder("Start writing…"),
           EditorView.contentAttributes.of({ spellcheck: "true", autocapitalize: "sentences", autocorrect: "on", "aria-label": "Note text" }),
@@ -133,6 +143,8 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
       s.pendingLine.current = null;
       const l = v.state.doc.line(Math.min(v.state.doc.lines, line + 1));
       v.dispatch({ selection: EditorSelection.range(l.from, l.to), effects: EditorView.scrollIntoView(l.from, { y: "center" }) });
+      // On a phone this would open the keyboard.
+      if (isWide()) v.focus();
     }
     // Today's note opens ready to type at its end.
     const want = s.focusPending.current;
@@ -150,7 +162,21 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
       if (end) v.dispatch({ selection: { anchor: v.state.doc.length }, scrollIntoView: true });
     };
     window.addEventListener("emerald:focus-editor", focus);
+    // The preview beside it: a ticked task changes only that character, a link opens.
+    const replace = (e: Event) => {
+      const [old, now] = [v.state.doc.toString(), (e as CustomEvent<string>).detail];
+      let a = 0;
+      while (a < old.length && a < now.length && old[a] === now[a]) a++;
+      let [b, c] = [old.length, now.length];
+      while (b > a && c > a && old[b - 1] === now[c - 1]) b--, c--;
+      if (b > a || c > a) v.dispatch({ changes: { from: a, to: b, insert: now.slice(a, c) } });
+    };
+    const href = (e: Event) => handlers.current.href((e as CustomEvent<string>).detail);
+    window.addEventListener("emerald:replace", replace);
+    window.addEventListener("emerald:href", href);
     return () => {
+      window.removeEventListener("emerald:replace", replace);
+      window.removeEventListener("emerald:href", href);
       window.removeEventListener("emerald:focus-editor", focus);
       v.destroy();
       view.current = null;
@@ -170,6 +196,20 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
       .map((x) => x.n);
   }, [pick?.q, pick?.at, s.notes]);
   const here = focused && !pick ? linkAt(caret.line, caret.col) : null;
+  // On a computer the suggestions stand at the cursor and are chosen with the keyboard.
+  const [chosen, setChosen] = useState(0);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  useEffect(() => setChosen(0), [suggestions]);
+  useEffect(() => setDismissed(null), [pick?.at]);
+  const offered = pick !== null && suggestions.length > 0 && dismissed !== pick.at;
+  pickKey.current = (key) => {
+    if (!isWide() || !offered) return false;
+    if (key === "Escape") setDismissed(pick.at);
+    else if (key === "Enter" || key === "Tab") choose(suggestions[chosen] ?? suggestions[0]);
+    else setChosen((i) => (i + (key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length);
+    return true;
+  };
+  const box = offered && isWide() ? (view.current?.coordsAtPos(caret.pos) ?? null) : null;
 
   const choose = (note: string) => {
     const v = view.current;
@@ -204,6 +244,7 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
         }),
       ),
     );
+  wrapRef.current = wrap;
   /** Change every selected line. */
   const lines = (fn: (line: string) => string) =>
     run((v) => {
@@ -295,10 +336,10 @@ export function Editor({ path, text, onChange, mono }: { path: string; text: str
       <div ref={host} className={"cm-host" + (mono ? " mono" : "")} />
       {focused && (
         <div className="keyboard-bar">
-          {pick && suggestions.length > 0 && (
-            <div className="suggestions">
-              {suggestions.map((n) => (
-                <button key={n} onPointerDown={(e) => e.preventDefault()} onClick={() => choose(n)}>
+          {offered && (
+            <div className={"suggestions" + (box ? " at-caret" : "")} style={box ? { left: Math.min(box.left, innerWidth - 336), ...(box.bottom > innerHeight - 260 ? { bottom: innerHeight - box.top + 4 } : { top: box.bottom + 4 }) } : undefined}>
+              {suggestions.map((n, i) => (
+                <button key={n} className={box && i === chosen ? "on" : ""} onPointerDown={(e) => e.preventDefault()} onClick={() => choose(n)}>
                   <Icon name="note" size={16} />
                   <span>{leaf(n)}</span>
                   <span className="muted small">{n.includes("/") ? n.slice(0, n.lastIndexOf("/")) : ""}</span>

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { api, badName } from "../api";
 import { Icon } from "../icons";
+import { logo } from "../logo";
 import { useUI } from "../ui";
 import { ConnectForm, VaultChoice, type Credentials } from "./SyncSetup";
 
@@ -44,7 +45,7 @@ export function Welcome({ onDone, hasVaults }: { onDone: () => void; hasVaults: 
 
   return (
     <div className="welcome">
-      <img src="/emerald.png" width={88} height={88} alt="" />
+      <img src={logo} width={88} height={88} alt="" />
       <h1>Emerald</h1>
       <p className="muted">Your notes. Your folder. Your server.</p>
       {step === "start" && (

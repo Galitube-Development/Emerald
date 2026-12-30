@@ -1,15 +1,17 @@
 // Settings in groups (Sync, General, Preferences, About), like the desktop's Settings window.
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useState } from "react";
-import { api, badName, errText, PLAY, type Channel, type People, type SyncInfo, type UpdateInfo } from "../api";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { api, badName, errText, PLAY, type Browser, type Channel, type People, type SyncInfo, type UpdateInfo, WEB, widgetRefresh } from "../api";
 import { copy } from "../clipboard";
 import { haptic } from "../haptics";
 import { render } from "../markdown";
 import { Icon, type IconName } from "../icons";
+import { logo } from "../logo";
 import { groups, LABELS, type Section } from "../settingsNav";
 import { useStore, type Theme } from "../store";
 import { roles, SEEDS, type Seed } from "../theme";
 import { useBack, useUI } from "../ui";
+import { ago } from "./Home";
 import { ConnectForm, VaultChoice, type Credentials } from "./SyncSetup";
 
 const ICONS: Record<Section, IconName> = {
@@ -20,10 +22,12 @@ const ICONS: Record<Section, IconName> = {
   appearance: "theme",
   editor: "edit",
   gestures: "hand",
+  browser: "browser",
   about: "info",
 };
 // Google Play delivers the Play version's updates.
-const GROUPED = groups(PLAY);
+const GROUPED = groups(PLAY, WEB);
+const ThisBrowser = WEB ? lazy(() => import("../web/ThisBrowser")) : null;
 
 export function Settings({ section }: { section?: Section }) {
   const s = useStore();
@@ -39,6 +43,7 @@ export function Settings({ section }: { section?: Section }) {
     appearance: `${s.settings.theme[0].toUpperCase() + s.settings.theme.slice(1)} theme, colour, text size`,
     editor: "Line length, font",
     gestures: "Swipes and holds",
+    browser: "What is stored here, sign out",
     about: `Emerald ${s.view.version}`,
   };
   return (
@@ -77,6 +82,11 @@ export function Settings({ section }: { section?: Section }) {
         {at === "updates" && !PLAY && <UpdatesSection />}
         {at === "editor" && <EditorSection />}
         {at === "gestures" && <GesturesSection />}
+        {at === "browser" && ThisBrowser && (
+          <Suspense fallback={null}>
+            <ThisBrowser />
+          </Suspense>
+        )}
         {at === "about" && <AboutSection />}
       </div>
     </div>
@@ -207,8 +217,83 @@ function DevicesSection({ go }: { go: (s: Section) => void }) {
           Make a pairing code
         </button>
       )}
+      <InBrowser server={info.server} />
       <ShareVaults />
     </div>
+  );
+}
+
+/** The web app: how to sign in there, and which browsers are. */
+function InBrowser({ server }: { server: string }) {
+  const ui = useUI();
+  const [list, setList] = useState<Browser[] | null>(null);
+  const [problem, setProblem] = useState("");
+  const [pin, setPin] = useState<string | null>(null);
+  const load = () =>
+    api
+      .syncBrowsers()
+      .then((b) => (setList(b), setProblem("")))
+      .catch((e) => setProblem(errText(e)));
+  useEffect(() => void load(), []);
+  const secure = server.startsWith("https://");
+  return (
+    <>
+      <h3>Emerald in your browser</h3>
+      <p className="muted small">
+        Use your notes on a computer without Emerald, at{" "}
+        <button className="link-btn" onClick={() => void openUrl("https://app.getemerald.de").catch(() => undefined)}>
+          app.getemerald.de
+        </button>
+        . The browser loads them from your server over an encrypted connection and doesn't keep them.
+      </p>
+      {problem && <p className="muted small">{problem}</p>}
+      {!problem && !secure && (
+        <p className="muted small">
+          The web app needs a server address that starts with https://, for example from Tailscale.{" "}
+          <button className="link-btn" onClick={() => void openUrl("https://github.com/Galitube-Developement/Emerald/blob/main/SERVER_SETUP.md#3-connect-over-a-network").catch(() => undefined)}>
+            How to set it up
+          </button>
+        </p>
+      )}
+      {!problem && list && secure && (
+        <>
+          {pin ? (
+            <>
+              <p className="small">
+                Open app.getemerald.de on the computer and enter the address <b>{server.replace(/^https:\/\/|\/$/g, "")}</b> and this PIN. It works once, for ten minutes.
+              </p>
+              <button className="pair-code" onClick={() => copy(pin).then(() => ui.toast("PIN copied"))}>
+                {pin}
+              </button>
+            </>
+          ) : (
+            <button className="wide" onClick={() => api.syncIssueCode().then(setPin).catch(ui.error)}>
+              Make a PIN for the browser
+            </button>
+          )}
+        </>
+      )}
+      {!problem && !!list?.length && <h3>Signed-in browsers</h3>}
+      {!problem &&
+        list?.map((b) => (
+          <button
+            key={b.id}
+            className="vault-row"
+            onClick={async () => {
+              if (!(await ui.confirm(`Sign out ${b.browser}?`, "It can't open or change notes any more until someone signs in there again.", "Sign out", true))) return;
+              await api.syncRemoveBrowser(b.id).catch(ui.error);
+              await load();
+            }}
+          >
+            <Icon name="browser" />
+            <div>
+              <div>{b.browser}</div>
+              <div className="muted small">{[b.name === null ? "" : b.name || "No name", `last used ${ago(b.seen * 1000)}`, b.kept ? "stays signed in" : ""].filter(Boolean).join(" · ")}</div>
+            </div>
+            <Icon name="leave" size={16} />
+          </button>
+        ))}
+    </>
   );
 }
 
@@ -387,6 +472,7 @@ function VaultsSection() {
     if (choice === null) return;
     try {
       await api.vaultRemove(name, choice === name);
+      void widgetRefresh().catch(() => undefined);
       await s.refreshApp();
     } catch (e) {
       ui.error(e);
@@ -436,13 +522,13 @@ function VaultsSection() {
       <div className="list">
         {s.view.vaults.map((v) => (
           <div key={v.name} className="vault-row static">
-            <Icon name={v.server ? "cloud" : "phone"} />
+            <Icon name={WEB ? "vault" : v.server ? "cloud" : "phone"} />
             <div>
               <div>
                 {v.name} {v.name === s.vault && <span className="badge">open</span>}
               </div>
               <div className="muted small">
-                {v.notes} notes · {v.server ? `syncs with ${v.server}` : "only on this phone"}
+                {v.notes} notes{WEB ? "" : v.server ? ` · syncs with ${v.server}` : " · only on this phone"}
               </div>
             </div>
             <div className="row">
@@ -451,19 +537,25 @@ function VaultsSection() {
                   Open
                 </button>
               )}
-              <button className="small ghost" onClick={() => remove(v.name)}>
-                Remove…
-              </button>
+              {!WEB && (
+                <button className="small ghost" onClick={() => remove(v.name)}>
+                  Remove…
+                </button>
+              )}
             </div>
           </div>
         ))}
       </div>
-      <button className="wide" onClick={create}>
-        <Icon name="plus" size={18} /> New vault…
-      </button>
-      <button className="wide" onClick={() => setAdding(true)}>
-        <Icon name="cloud" size={18} /> Open from server…
-      </button>
+      {!WEB && (
+        <>
+          <button className="wide" onClick={create}>
+            <Icon name="plus" size={18} /> New vault…
+          </button>
+          <button className="wide" onClick={() => setAdding(true)}>
+            <Icon name="cloud" size={18} /> Open from server…
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -571,10 +663,16 @@ function AboutSection() {
   const s = useStore();
   return (
     <div className="section about">
-      <img src="/emerald.png" width={72} height={72} alt="" />
-      <h2>Emerald for Android</h2>
-      <p className="muted">Version {s.view.version} · preview{PLAY ? " · updates through Google Play" : ""}</p>
-      <p>Your notes are plain Markdown files. They sync only with an Emerald server you run yourself. No account, no telemetry.</p>
+      <img src={logo} width={72} height={72} alt="" />
+      <h2>Emerald {WEB ? "in the browser" : "for Android"}</h2>
+      <p className="muted">
+        {WEB ? "Emerald Server" : "Version"} {s.view.version} · preview{PLAY ? " · updates through Google Play" : ""}
+      </p>
+      <p>
+        {WEB
+          ? "Your notes are plain Markdown files on your own Emerald server. This page loads them from there over an encrypted connection and stores none of them. No account, no telemetry."
+          : "Your notes are plain Markdown files. They sync only with an Emerald server you run yourself. No account, no telemetry."}
+      </p>
     </div>
   );
 }

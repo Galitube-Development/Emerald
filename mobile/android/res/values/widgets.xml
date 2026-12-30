@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widgets (android/Widgets.kt). The colours are the Material 3 roles the app
+     makes from its emerald seed (src/theme.ts); from Android 12 on they follow the wallpaper
+     instead (values-v31, values-night-v31). -->
+<resources>
+    <color name="widget_surface">#eaefe9</color>
+    <color name="widget_on_surface">#171d19</color>
+    <color name="widget_on_surface_variant">#404943</color>
+    <color name="widget_primary">#216a4d</color>
+    <color name="widget_on_primary">#ffffff</color>
+    <color name="widget_secondary">#cfe9d9</color>
+    <color name="widget_on_secondary">#364b40</color>
+    <dimen name="widget_radius">24dp</dimen>
+    <dimen name="widget_inner_radius">16dp</dimen>
+
+    <string name="widget_actions_name">Quick actions</string>
+    <string name="widget_actions_about">Start a new note, open today\'s note or search.</string>
+    <string name="widget_recent_name">Recently edited</string>
+    <string name="widget_recent_about">The notes you edited last, one tap away.</string>
+    <string name="widget_new">New note</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_search">Search</string>
+    <string name="widget_no_vault">Emerald</string>
+    <string name="widget_no_notes">No notes yet. Tap + to write one.</string>
+    <string name="widget_start">Open Emerald to set up your first vault.</string>
+
+    <style name="WidgetCell">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+    <style name="WidgetCellLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="WidgetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingEnd">8dp</item>
+    </style>
+    <style name="WidgetRowTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@color/widget_on_surface</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="WidgetRowTime">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">12dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/widget_on_surface_variant</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+</resources>

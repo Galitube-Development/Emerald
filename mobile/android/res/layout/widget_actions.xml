@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_surface"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:id="@+id/widget_new"
+        style="@style/WidgetCell"
+        android:background="@drawable/widget_cell_primary"
+        android:contentDescription="@string/widget_new">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_icon_new"
+            android:tint="@color/widget_on_primary" />
+
+        <TextView
+            android:id="@+id/widget_new_label"
+            style="@style/WidgetCellLabel"
+            android:text="@string/widget_new"
+            android:textColor="@color/widget_on_primary" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_today"
+        style="@style/WidgetCell"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_cell"
+        android:contentDescription="@string/widget_today">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_icon_today"
+            android:tint="@color/widget_on_secondary" />
+
+        <TextView
+            android:id="@+id/widget_today_label"
+            style="@style/WidgetCellLabel"
+            android:text="@string/widget_today"
+            android:textColor="@color/widget_on_secondary" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_search"
+        style="@style/WidgetCell"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/widget_cell"
+        android:contentDescription="@string/widget_search">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_icon_search"
+            android:tint="@color/widget_on_secondary" />
+
+        <TextView
+            android:id="@+id/widget_search_label"
+            style="@style/WidgetCellLabel"
+            android:text="@string/widget_search"
+            android:textColor="@color/widget_on_secondary" />
+    </LinearLayout>
+</LinearLayout>

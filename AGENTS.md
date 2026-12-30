@@ -51,6 +51,8 @@ These vault-management requests go directly on `EMERALD_SERVER` (Emerald Server 
 | Create vault | `PUT /vaults/<name>` | Creates an empty named vault and returns 204. Succeeds if it already exists. |
 | Share some vaults | `POST /access` with `{"name": "Anna", "vaults": ["Team"]}` | One-time code whose token opens only those vaults (`""` is the main vault). `GET /access` lists people, `DELETE /access/<id>` ends their access. Server token only; only on the user's request. |
 
+The routes under `/web` belong to the web app at app.getemerald.de. They use short-lived browser logins and may change with it; agents use the routes above.
+
 **Paths and names.** Paths use `/` separators. Every path segment and vault name must be non-empty, must not start with `.` or end with a space or `.`, and must not contain `< > : " \ | ? *` or control characters. Windows device names such as `CON` and `NUL` are rejected. Vault names are at most 100 characters and cannot contain `/`. In the main vault, the top-level `Vaults/` folder is reserved for named vaults and cannot be written. Uploads are limited to 64 MiB. Only `.md` files can be written; servers after 2.5 answer **415** for anything else.
 
 **Responses.** Successful mutations return **204**. On **409**, another writer changed the note: read it again and reapply only the intended edit, preserving the other changes. If the changes disagree, ask the user which fact to keep. On **400**, the path or vault name is invalid or the file does not exist. On **401**, check the server URL and secret binding with the user. On **403**, the token doesn't open that vault; ask the user instead of trying others. Direct server writes are immediately available to other agents using the same server and vault.

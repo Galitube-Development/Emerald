@@ -1,9 +1,11 @@
 // Shared building blocks: bottom sheets, action sheets, dialogs, toasts and the Android
 // back button.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { homeBack } from "./backpress";
+import { WEB } from "./api";
 import { useDragDown } from "./gestures";
 import { Icon, type IconName } from "./icons";
+import { isWide } from "./wide";
 
 // ------------------------------------------------------------------- back button
 
@@ -33,6 +35,8 @@ function runBack(): boolean {
   }
   return false;
 }
+/** The back button from inside the app: Escape on a computer. */
+export const goBack = () => void runBack();
 window.addEventListener("popstate", () => {
   if (native) return;
   guarded = false;
@@ -109,7 +113,62 @@ export interface Action {
   run: () => void;
 }
 
+/** Where the pointer went down last: that's where a menu opens on a computer. */
+let pointer = { x: 0, y: 0 };
+if (WEB) window.addEventListener("pointerdown", (e) => (pointer = { x: e.clientX, y: e.clientY }), true);
+
+/** Up and down go through a list's buttons. */
+export function arrows(e: React.KeyboardEvent, list: HTMLElement | null) {
+  const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+  if (!step || !list) return;
+  e.preventDefault();
+  const all = [...list.querySelectorAll("button")];
+  const i = all.indexOf(document.activeElement as HTMLButtonElement);
+  all[i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length]?.focus();
+}
+
+function Menu({ actions, onClose }: { actions: Action[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at] = useState(pointer);
+  useBack(true, onClose);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.style.left = `${Math.max(8, Math.min(at.x, innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(at.y, innerHeight - el.offsetHeight - 8))}px`;
+    // The arrow keys start here; Enter must not run something the person hasn't chosen.
+    el.focus();
+  }, []);
+  return (
+    <div
+      className="menu-scrim"
+      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div ref={ref} className="menu" role="menu" tabIndex={-1} onKeyDown={(e) => arrows(e, ref.current)}>
+        {actions.map((a) => (
+          <button
+            key={a.label}
+            role="menuitem"
+            className={a.danger ? "destructive" : ""}
+            onClick={() => {
+              onClose();
+              a.run();
+            }}
+          >
+            <Icon name={a.icon} size={18} />
+            <span>{a.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ActionSheet({ title, actions, onClose }: { title?: string; actions: Action[]; onClose: () => void }) {
+  if (isWide()) return <Menu actions={actions} onClose={onClose} />;
   return (
     <Sheet title={title} onClose={onClose}>
       <div className="actions">
@@ -139,6 +198,7 @@ interface AskOpts {
   value?: string;
   placeholder?: string;
   confirm?: string;
+  cancel?: string;
   danger?: boolean;
   /** Without an input field: a yes/no question. */
   noInput?: boolean;
@@ -180,6 +240,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
       setToasts((t) => [...t, { id, text, action, kind }].slice(-4));
     },
     error: (e) => {
+      // The web app shows its sign-in page for this.
+      if (e instanceof Error && "status" in e && e.status === 401) return;
       const text = typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
       ui.toast(text, undefined, "error");
     },
@@ -268,7 +330,7 @@ function Dialog({ p, close }: { p: Pending; close: () => void }) {
         {problem && typed && <p className="error-text">{problem}</p>}
         <div className="dialog-buttons">
           <button className="ghost" onClick={() => done(null)}>
-            Cancel
+            {p.cancel ?? "Cancel"}
           </button>
           <button className={p.danger ? "danger" : "primary"} disabled={problem !== null} onClick={ok}>
             {p.confirm ?? "OK"}

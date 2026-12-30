@@ -1559,12 +1559,15 @@ fn fuzzy_hits(hay: &str, q: &str) -> Vec<usize> {
     out
 }
 fn ago(t: Instant) -> String {
-    let s = t.elapsed().as_secs();
+    secs_ago(t.elapsed().as_secs())
+}
+fn secs_ago(s: u64) -> String {
     match s {
         0..=9 => "just now".into(),
         10..=59 => format!("{s} s ago"),
         60..=3599 => format!("{} min ago", s / 60),
-        _ => format!("{} h ago", s / 3600),
+        3600..=172_799 => format!("{} h ago", s / 3600),
+        _ => format!("{} days ago", s / 86_400),
     }
 }
 fn plural(n: usize, one: &str) -> String {
@@ -1939,6 +1942,25 @@ struct People {
 }
 /// The server's named vaults, and who has access to some of them.
 type PeopleLists = (Vec<String>, Vec<emerald::access::Guest>);
+/// "Emerald in your browser" on the Devices page.
+#[derive(Default)]
+struct Browsers {
+    list: Vec<emerald::web::Browser>,
+    /// The server and vault folder the list was read for.
+    loaded: Option<(String, PathBuf)>,
+    rx: Option<mpsc::Receiver<Result<Vec<emerald::web::Browser>>>>,
+    problem: Option<String>,
+}
+/// A signed-in browser in one line, for the owner's list.
+fn browser_line(b: &emerald::web::Browser, now: u64) -> String {
+    let who = match b.name.as_deref() {
+        None => String::new(),
+        Some("") => "No name: ".into(),
+        Some(n) => format!("{n}: "),
+    };
+    let kept = if b.kept { ", stays signed in" } else { "" };
+    format!("{who}{}, last used {}{kept}", b.browser, secs_ago(now.saturating_sub(b.seen)))
+}
 /// A server vault's name as people read it.
 fn server_vault_label(name: &str) -> &str {
     if name.is_empty() {
@@ -1958,7 +1980,7 @@ fn start_host(h: &HostPrefs) -> Result<()> {
     let state = emerald::Vault::new(h.folder.clone(), h.token.clone())?;
     let listener = std::net::TcpListener::bind(("0.0.0.0", h.port)).map_err(|e| anyhow::anyhow!("Couldn't use port {} for the built-in server: {e}", h.port))?;
     listener.set_nonblocking(true)?;
-    let app = emerald::api().with_state(state.clone());
+    let app = emerald::server(state.clone());
     std::thread::Builder::new().name("built-in server".into()).spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
         rt.block_on(async move {
@@ -2549,6 +2571,9 @@ struct Notebook {
     issue_rx: Option<mpsc::Receiver<Result<String>>>,
     /// The vaults the shown code opens, when it is for someone else.
     issued_vaults: Option<Vec<String>>,
+    /// The code is for signing in at app.getemerald.de.
+    issued_web: bool,
+    browsers: Browsers,
     people: People,
     /// The QR code drawn for the current pairing link, and the link it shows.
     qr: Option<(String, egui::TextureHandle)>,
@@ -2704,6 +2729,8 @@ impl Notebook {
             issued: None,
             issue_rx: None,
             issued_vaults: None,
+            issued_web: false,
+            browsers: Browsers::default(),
             people: People::default(),
             qr: None,
             merge_picks: Vec::new(),
@@ -6853,10 +6880,12 @@ impl Notebook {
                 ui.label(egui::RichText::new(hint).small().color(p.muted));
             });
         }
-        if self.issued_vaults.is_none() {
+        if self.issued_vaults.is_none() && !self.issued_web {
             self.issued_box(ui);
         }
         if can_issue {
+            ui.add_space(14.);
+            self.web_section(ui);
             ui.add_space(14.);
             self.people_section(ui);
         }
@@ -6864,6 +6893,88 @@ impl Notebook {
         ui.label(egui::RichText::new("This computer is the server").strong());
         ui.add_space(4.);
         self.host_section(ui, result);
+    }
+
+    /// The web app: how to sign in there, and which browsers are.
+    fn web_section(&mut self, ui: &mut egui::Ui) {
+        let Some(c) = sync::connection(&self.vault) else { return };
+        let p = pal();
+        ui.label(egui::RichText::new("Emerald in your browser").strong());
+        ui.label(muted("Use your notes on a computer without Emerald, at app.getemerald.de. The browser loads them from your server over an encrypted connection and doesn't keep them."));
+        ui.add_space(6.);
+        let key = (c.server.clone(), self.vault.root.clone());
+        if self.browsers.loaded.as_ref() != Some(&key) {
+            self.browsers = Browsers { loaded: Some(key), ..Browsers::default() };
+            self.load_browsers(&c, None);
+        }
+        if let Some(rx) = &self.browsers.rx {
+            match rx.try_recv() {
+                Ok(r) => {
+                    self.browsers.rx = None;
+                    match r {
+                        Ok(list) => self.browsers.list = list,
+                        Err(e) => self.browsers.problem = Some(friendly(&e)),
+                    }
+                }
+                Err(_) => ui.ctx().request_repaint_after(Duration::from_millis(100)),
+            }
+        }
+        if let Some(why) = self.browsers.problem.clone() {
+            ui.label(egui::RichText::new(why).color(p.amber));
+            if ui.small_button("Try again").clicked() {
+                self.load_browsers(&c, None);
+            }
+            return;
+        }
+        if c.server.starts_with("https://") {
+            if ui.button("Open app.getemerald.de…").on_hover_text("Opens your browser and shows the address and PIN to sign in with").clicked() {
+                self.issue_code();
+                self.issued_web = true;
+                ui.ctx().open_url(egui::OpenUrl::new_tab(emerald::web::WEB_APP));
+            }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.;
+                ui.label(egui::RichText::new("The web app needs a server address that starts with https://, for example from Tailscale. ").small().color(p.muted));
+                if ui.add(egui::Button::new(egui::RichText::new("How to set it up").small().color(p.accent)).frame(false)).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{SELF_HOST_URL}#3-connect-over-a-network")));
+                }
+            });
+        }
+        if self.issued_web {
+            self.issued_box(ui);
+        }
+        ui.add_space(8.);
+        ui.horizontal(|ui| {
+            let asking = self.browsers.rx.is_some();
+            ui.label(muted(if asking { "Asking the server…" } else if self.browsers.list.is_empty() { "No browser is signed in." } else { "Signed-in browsers" }));
+            if !asking && ui.small_button("Refresh").clicked() {
+                self.load_browsers(&c, None);
+            }
+        });
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let mut end = None;
+        for b in &self.browsers.list {
+            ui.horizontal(|ui| {
+                if ui.small_button("Sign out").on_hover_text("It can't open or change notes any more until someone signs in there again.").clicked() {
+                    end = Some(b.id.clone());
+                }
+                ui.add(egui::Label::new(browser_line(b, now)).truncate());
+            });
+        }
+        if end.is_some() {
+            self.load_browsers(&c, end);
+        }
+    }
+    /// Read which browsers are signed in, after signing one out if asked.
+    fn load_browsers(&mut self, c: &sync::Connection, end: Option<String>) {
+        let (tx, rx) = mpsc::channel();
+        self.browsers.rx = Some(rx);
+        self.browsers.problem = None;
+        let c = c.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(end.map_or(Ok(()), |id| sync::remove_browser(&c, &id)).and_then(|()| sync::browsers(&c)));
+        });
     }
 
     /// Give someone else a code for only some of the server's vaults, and end their access.
@@ -6927,6 +7038,7 @@ impl Notebook {
                 self.issued = None;
                 self.issue_rx = Some(rx);
                 self.issued_vaults = Some(picked.clone());
+                self.issued_web = false;
                 let c = c.clone();
                 std::thread::spawn(move || {
                     let _ = tx.send(sync::issue_guest(&c, &name, &picked));
@@ -7148,6 +7260,7 @@ impl Notebook {
         self.issued = None;
         self.issue_rx = None;
         self.issued_vaults = None;
+        self.issued_web = false;
         if let Some((state, _)) = HOST.lock().unwrap().as_ref() {
             if sync::current(&self.vault).is_some_and(|(srv, _, _)| srv.starts_with("http://127.0.0.1:")) {
                 self.issued = Some((state.pairing.issue(), Instant::now()));
@@ -7203,7 +7316,8 @@ impl Notebook {
         // A loopback address is useless to another device, so no QR code for it.
         let reachable = !address.starts_with("http://127.0.0.1:") && !address.starts_with("http://localhost:");
         let link = emerald::pair_link(&address, &code, vault.as_deref());
-        let qr = reachable.then(|| {
+        let web = self.issued_web;
+        let qr = (reachable && !web).then(|| {
             if self.qr.as_ref().is_none_or(|(l, _)| *l != link) {
                 self.qr = Some((link.clone(), qr_texture(ui.ctx(), &link)));
             }
@@ -7218,7 +7332,9 @@ impl Notebook {
                     ui.add_space(12.);
                 }
                 ui.vertical(|ui| {
-                    let how = if qr.is_some() {
+                    let how = if web {
+                        "Sign in on that page with:"
+                    } else if qr.is_some() {
                         "Scan the code with Emerald on your phone, or open Settings › Sync › Pair with a code on the new device and enter:"
                     } else {
                         "On the new device, open Settings › Sync › Pair with a code and enter:"
@@ -7229,12 +7345,19 @@ impl Notebook {
                         ui.label(muted("Address"));
                         ui.label(egui::RichText::new(&address).monospace().size(15.).color(p.text));
                         ui.end_row();
-                        ui.label(muted("Code"));
+                        ui.label(muted(if web { "Device PIN" } else { "Code" }));
                         ui.label(egui::RichText::new(&code).monospace().size(22.).strong().color(p.accent));
                         ui.end_row();
                     });
                     ui.horizontal(|ui| {
-                        if ui.small_button("Copy both").clicked() {
+                        if web {
+                            if ui.small_button("Copy address").clicked() {
+                                ui.ctx().copy_text(address.clone());
+                            }
+                            if ui.small_button("Copy PIN").clicked() {
+                                ui.ctx().copy_text(code.clone());
+                            }
+                        } else if ui.small_button("Copy both").clicked() {
                             ui.ctx().copy_text(format!("{address}  {code}"));
                         }
                         ui.label(egui::RichText::new(format!("Works once, for {} more min.", left.as_secs() / 60 + 1)).small().color(p.muted));

@@ -1,10 +1,10 @@
 // Command palette: jump to any note (recent first), run any command or change a setting,
 // like Ctrl+P on the desktop. The last row searches the notes' text for what was typed.
 import { useMemo, useRef, useState, useEffect } from "react";
-import { folderOf, fuzzy, leaf, stem } from "../api";
+import { folderOf, fuzzy, leaf, stem, WEB } from "../api";
 import { Icon, type IconName } from "../icons";
 import { useStore } from "../store";
-import { useBack, useUI } from "../ui";
+import { arrows, useBack, useUI } from "../ui";
 
 interface Cmd {
   icon: IconName;
@@ -17,6 +17,7 @@ export function Palette() {
   const ui = useUI();
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const close = () => s.setOverlay(null);
   useBack(true, close);
   useEffect(() => input.current?.focus(), []);
@@ -27,11 +28,15 @@ export function Palette() {
     { icon: "today", label: "Open today's note", run: s.daily },
     { icon: "search", label: "Search notes", run: () => s.browse("search", "") },
     { icon: "graph", label: "Graph view", run: () => s.setOverlay({ kind: "graph" }) },
-    { icon: "sync", label: "Sync now", run: () => s.syncNow() },
+    { icon: "sync", label: WEB ? "Check for changes" : "Sync now", run: () => s.syncNow() },
     { icon: "trash", label: "Trash", run: () => s.setOverlay({ kind: "trash" }) },
     { icon: "vault", label: "Switch vault", run: () => s.setOverlay({ kind: "settings", section: "vaults" }) },
-    { icon: "cloud", label: "Sync settings", run: () => s.setOverlay({ kind: "settings", section: "sync" }) },
-    { icon: "devices", label: "Devices", run: () => s.setOverlay({ kind: "settings", section: "devices" }) },
+    ...((WEB
+      ? [{ icon: "leave", label: "Sign out", run: () => s.setOverlay({ kind: "settings", section: "browser" }) }]
+      : [
+          { icon: "cloud", label: "Sync settings", run: () => s.setOverlay({ kind: "settings", section: "sync" }) },
+          { icon: "devices", label: "Devices", run: () => s.setOverlay({ kind: "settings", section: "devices" }) },
+        ]) as Cmd[]),
     { icon: "theme", label: "Appearance", run: () => s.setOverlay({ kind: "settings", section: "appearance" }) },
     { icon: "theme", label: "Dark theme", run: () => s.setSettings({ theme: "dark" }) },
     { icon: "theme", label: "Light theme", run: () => s.setSettings({ theme: "light" }) },
@@ -72,7 +77,7 @@ export function Palette() {
   const exact = s.notes.some((n) => stem(n).toLowerCase() === q.trim().toLowerCase() || leaf(n).toLowerCase() === q.trim().toLowerCase());
 
   return (
-    <div className="palette">
+    <div className="palette" onKeyDown={(e) => arrows(e, list.current)}>
       <div className="palette-head">
         <button className="icon-btn" onClick={close} aria-label="Close">
           <Icon name="back" />
@@ -88,7 +93,7 @@ export function Palette() {
           }
         }} />
       </div>
-      <div className="palette-list">
+      <div className="palette-list" ref={list}>
         {q.trim() && !exact && (
           <button className="palette-row" onClick={() => s.openNote(q.trim().replace(/\.md$/, "") + ".md")}>
             <Icon name="plus" size={18} />

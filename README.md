@@ -115,6 +115,7 @@ Every screenshot comes in both themes: switch GitHub between light and dark mode
 - 🎨 **Light, dark or system theme.** Plus zoom controls and restored tabs every time you reopen a vault.
 - 🔄 **Self-hosted sync with real conflict handling.** Offline edits on two machines never overwrite each other. Emerald highlights what differs and lets you take either side, or both, for each changed part.
 - 🤝 **Pair devices with a code.** No token to copy: a device that already syncs shows a one-time code, and the new device types it in. Or let **this computer be the server** for your home network, with no separate install.
+- 🌍 **Emerald in your browser.** On a computer without Emerald, open [app.getemerald.de](https://app.getemerald.de) and sign in to your own server with a PIN. The notes come straight from your server, encrypted on the way, and the browser doesn't keep them. See [Use your notes in a browser](SERVER_SETUP.md#use-your-notes-in-a-browser).
 - 🤖 **AI memory ready.** Agents can use your Emerald server as a persistent, human-readable memory. See [AGENTS.md](AGENTS.md).
 
 ---

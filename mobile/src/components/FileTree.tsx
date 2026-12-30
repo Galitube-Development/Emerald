@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { conflictOriginal, isNote, leaf, stem, type FileInfo } from "../api";
 import { useLongPress, useSwipeRow } from "../gestures";
 import { Icon } from "../icons";
+import { storage } from "../storage";
+import { isWide } from "../wide";
 import { useStore } from "../store";
 import { ActionSheet, Sheet, useUI, type Action } from "../ui";
 
@@ -56,7 +58,7 @@ function build(files: FileInfo[], dirs: string[], sort: string): Node {
 export function FileTree() {
   const s = useStore();
   const key = `emerald.folded.${s.vault}`;
-  const [folded, setFolded] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(key) ?? "[]")));
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(JSON.parse(storage.getItem(key) ?? "[]")));
   const [menu, setMenu] = useState<Node | null>(null);
   const [moving, setMoving] = useState<Node | null>(null);
   const tree = useMemo(() => build(s.tree.files, s.tree.dirs, s.settings.sort), [s.tree, s.settings.sort]);
@@ -65,7 +67,7 @@ export function FileTree() {
       const n = new Set(f);
       if (n.has(p)) n.delete(p);
       else n.add(p);
-      localStorage.setItem(key, JSON.stringify([...n]));
+      storage.setItem(key, JSON.stringify([...n]));
       return n;
     });
 
@@ -100,8 +102,31 @@ export function FileTree() {
           { icon: "trash", label: "Move to Trash", danger: true, run: () => s.remove(n.path) },
         ];
 
+  // On a computer, notes and folders are dragged to where they belong.
+  const wide = isWide();
+  const [over, setOver] = useState<string | null>(null);
+  const drop = (folder: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (dragged === null) return;
+      e.stopPropagation();
+      // Not a folder into itself.
+      if (dragged.endsWith("/") && folder.startsWith(dragged)) return setOver(null);
+      e.preventDefault();
+      setOver(folder);
+    },
+    onDragLeave: () => setOver((o) => (o === folder ? null : o)),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const p = dragged;
+      dragged = null;
+      setOver(null);
+      if (p !== null && parentOf(p) !== folder) void s.move(p, folder);
+    },
+  });
+
   return (
-    <div className="tree">
+    <div className={"tree" + (over === "" ? " drop" : "")} {...(wide ? drop("") : {})}>
       {rows.map(({ node, depth }) => (
         <Row
           key={node.path}
@@ -111,6 +136,8 @@ export function FileTree() {
           active={node.path === s.open}
           onTap={() => (node.dir ? toggle(node.path) : s.openNote(node.path))}
           onMenu={() => setMenu(node)}
+          drag={wide ? { ...drop(node.dir ? node.path : parentOf(node.path)), draggable: true, onDragStart: () => (dragged = node.path), onDragEnd: () => ((dragged = null), setOver(null)) } : undefined}
+          drop={node.dir && over === node.path}
         />
       ))}
       {menu && <ActionSheet title={menu.dir ? stem(menu.path).replace(/\/$/, "") : stem(menu.path)} actions={actions(menu)} onClose={() => setMenu(null)} />}
@@ -119,7 +146,11 @@ export function FileTree() {
   );
 }
 
-function Row({ node, depth, open, active, onTap, onMenu }: { node: Node; depth: number; open: boolean; active: boolean; onTap: () => void; onMenu: () => void }) {
+/** What is being dragged. */
+let dragged: string | null = null;
+const parentOf = (p: string) => p.replace(/\/$/, "").replace(/[^/]*$/, "");
+
+function Row({ node, depth, open, active, onTap, onMenu, drag, drop }: { node: Node; depth: number; open: boolean; active: boolean; onTap: () => void; onMenu: () => void; drag?: React.HTMLAttributes<HTMLElement>; drop: boolean }) {
   const s = useStore();
   const ui = useUI();
   const swipe = useSwipeRow(() => s.remove(node.path));
@@ -160,7 +191,7 @@ function Row({ node, depth, open, active, onTap, onMenu }: { node: Node; depth: 
       <div className="row-behind">
         <Icon name="trash" />
       </div>
-      <div className={"tree-row" + (active ? " active" : "") + (node.dir ? " dir" : "") + (!node.dir && !isNote(node.path) ? " attachment" : "") + (conflict ? " conflict" : "")} style={{ paddingLeft: 12 + depth * 16 }} {...handlers}>
+      <div className={"tree-row" + (active ? " active" : "") + (node.dir ? " dir" : "") + (!node.dir && !isNote(node.path) ? " attachment" : "") + (conflict ? " conflict" : "") + (drop ? " drop" : "")} style={{ paddingLeft: 12 + depth * 16 }} {...handlers} {...drag} {...(drag ? { tabIndex: 0, role: "button", onKeyDown: (e) => e.key === "Enter" && onTap() } : {})}>
         {node.dir ? <Icon name="chev" size={14} className={"fold" + (open ? " open" : "")} /> : <span className="fold-space" />}
         <Icon name={node.dir ? "folder" : conflict ? "warn" : "note"} size={18} />
         <span className="name">{node.dir ? node.name : isNote(node.path) ? leaf(node.path) : node.name}</span>

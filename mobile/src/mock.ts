@@ -3,6 +3,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 /** The ?openfile sample file is handed over once, like Android does. */
 let openedShown = false;
+/** Like the ?widget tap. */
+let widgetTapped = false;
 
 const files = new Map<string, { text: string; modified: number }>();
 const now = Date.now();
@@ -32,6 +34,10 @@ export function installMock() {
   let fresh = new URLSearchParams(location.search).has("fresh");
   let synced = !fresh;
   let guests = [{ id: "1", name: "Anna", vaults: ["Team"] }];
+  let browsers = [
+    { id: "b1", name: null, browser: "Firefox on Windows", kept: true, seen: Date.now() / 1000 - 300 },
+    { id: "b2", name: "Anna", browser: "Safari on macOS", kept: false, seen: Date.now() / 1000 - 7200 },
+  ];
   let cancelScan = () => {};
   let channel = "Nightly";
   mockIPC((cmd, args) => {
@@ -138,6 +144,11 @@ export function installMock() {
         return "K7QM-9XAT";
       case "sync_people":
         return { vaults: ["Notes", "Team"], guests: guests };
+      case "sync_browsers":
+        return browsers;
+      case "sync_remove_browser":
+        browsers = browsers.filter((b) => b.id !== a.id);
+        return null;
       case "sync_remove_guest":
         guests = guests.filter((g) => g.id !== a.id);
         return null;
@@ -161,6 +172,13 @@ export function installMock() {
       case "save_opened_file":
         console.log("saved opened file", args);
         return null;
+      // A tap on a home screen widget: add ?widget=new, today, search or a note's path.
+      case "widget_tap": {
+        const w = new URLSearchParams(location.search).get("widget");
+        if (!w || widgetTapped) return null;
+        widgetTapped = true;
+        return w.endsWith(".md") ? { action: "note", vault: "Notes", path: w } : { action: w };
+      }
       case "torch":
         return { on: !!(args as { on?: boolean }).on, available: true };
       case "plugin:barcode-scanner|cancel":

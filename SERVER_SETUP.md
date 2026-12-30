@@ -247,6 +247,24 @@ tailscale serve --bg 7878
 
 Tailscale prints an address such as `https://server-name.your-tailnet.ts.net`. Enter it in each client. Only devices on your tailnet can reach it.
 
+### Use your notes in a browser
+
+With Emerald Server 2.6 or later and an `https://` address (from a reverse proxy or Tailscale, as above), your notes also open at [app.getemerald.de](https://app.getemerald.de), on any computer or phone with a current browser:
+
+1. In Emerald, open **Settings › Devices** and press **Open app.getemerald.de…** (on Android, **Make a PIN for the browser**). You see your server's address and a PIN that works once, for ten minutes.
+2. Enter the address on the page. It checks that an Emerald server answers there.
+3. Enter the PIN, or switch to **Token** and enter the server token.
+
+**Where your notes go.** The page itself is only the empty app. Your browser then talks directly to your server over HTTPS; notes, PIN and token never pass through getemerald.de. Notes stay in the memory of the open tab and are gone when you close it. On the server they are the same readable files as before.
+
+**Staying signed in.** The browser stores nothing unless you turn on **Stay signed in on this device** and allow it. Then it stores the server address, a login key, the chosen vault and your display settings. Signing out deletes them. Without it, reloading the page means signing in again, and the server ends the login about an hour after the tab was closed, and after a day at the latest. A saved login ends after 30 days without use.
+
+**Ending a login from elsewhere.** **Settings › Devices** lists the signed-in browsers, including those of people you share vaults with, and **Sign out** ends a login at once. A new server token ends them all. A browser login can read and edit notes, but can't add devices, share vaults or make public links.
+
+If Chrome or Edge asks whether app.getemerald.de may reach devices on your local network, allow it when your server is at home or on Tailscale. Otherwise the page can't reach it.
+
+The server accepts the web app only from `https://app.getemerald.de`. If you host the web app yourself (`npm run build:web` in `mobile/`), set `EMERALD_WEB_ORIGIN` to its address, such as `https://notes-app.example.org`, when you start the server.
+
 ## Run the server unattended (Linux, systemd)
 
 Instead of keeping a terminal open, run the server as a service. Create a dedicated user and folder, and keep the token in a file only root can read:

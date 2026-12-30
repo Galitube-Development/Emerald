@@ -158,6 +158,20 @@ pub fn remove_guest(c: &Connection, id: &str) -> Result<()> {
     client(true)?.delete(url).bearer_auth(&c.token).send()?.error_for_status()?;
     Ok(())
 }
+/// The browsers signed in to a server's web app.
+pub fn browsers(c: &Connection) -> Result<Vec<crate::web::Browser>> {
+    let r = client(true)?.get(server_url(&c.server)?.join("web/sessions")?).bearer_auth(&c.token).send()?;
+    ensure!(r.status() != reqwest::StatusCode::NOT_FOUND, "Your server is too old for the web app. Update emerald-server to version 2.6 or later");
+    ensure!(r.status() != reqwest::StatusCode::FORBIDDEN, "To use your vaults in a browser, ask the owner of this server for a code and enter it at app.getemerald.de");
+    Ok(r.error_for_status()?.json()?)
+}
+/// Sign a browser out.
+pub fn remove_browser(c: &Connection, id: &str) -> Result<()> {
+    let mut url = server_url(&c.server)?;
+    url.path_segments_mut().map_err(|_| anyhow!("Invalid server URL"))?.pop_if_empty().extend(["web", "sessions", id]);
+    client(true)?.delete(url).bearer_auth(&c.token).send()?.error_for_status()?;
+    Ok(())
+}
 /// Named vaults on a server, sorted by name.
 pub fn vaults(server: &str, token: &str) -> Result<Vec<String>> {
     let r = client(true)?.get(server_url(server)?.join("vaults")?).bearer_auth(token).send()?;
@@ -537,7 +551,7 @@ mod tests {
     }
     use std::time::Instant;
     fn serve(dir: &Path, token: &str) -> String {
-        let app = crate::api().with_state(Vault::new(dir.to_owned(), token.to_owned()).unwrap());
+        let app = crate::server(Vault::new(dir.to_owned(), token.to_owned()).unwrap());
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -829,5 +843,33 @@ mod tests {
         assert!(guests(&owner).unwrap().is_empty());
         // The owner's own devices still get everything.
         assert_eq!(pair(&url, &issue_pair(&owner).unwrap()).unwrap(), token);
+    }
+
+    #[test]
+    fn the_owner_lists_browsers_and_signs_them_out() {
+        let server = tempfile::tempdir().unwrap();
+        let token = "o".repeat(40);
+        let url = serve(server.path(), &token);
+        let owner = Connection { server: url.clone(), token: token.clone(), vault: None };
+        assert!(browsers(&owner).unwrap().is_empty());
+        let login: serde_json::Value = Client::new()
+            .post(format!("{url}/web/login"))
+            .json(&serde_json::json!({ "code": issue_pair(&owner).unwrap(), "browser": "Firefox on Linux" }))
+            .send()
+            .unwrap()
+            .json()
+            .unwrap();
+        let list = browsers(&owner).unwrap();
+        assert_eq!((list.len(), list[0].browser.as_str(), list[0].name.as_deref()), (1, "Firefox on Linux", None));
+        // Its key opens the web app and nothing here.
+        let browser = Connection { token: login["session"].as_str().unwrap().to_owned(), ..owner.clone() };
+        assert!(browsers(&browser).is_err());
+        remove_browser(&owner, &list[0].id).unwrap();
+        assert!(browsers(&owner).unwrap().is_empty());
+        // Someone with a few vaults reads whom to ask.
+        issue_guest(&owner, "Anna", &["".into()]).map(|code| pair(&url, &code).unwrap()).map(|guest| {
+            let e = browsers(&Connection { token: guest, ..owner.clone() }).unwrap_err().to_string();
+            assert!(e.contains("ask the owner"), "{e}");
+        }).unwrap();
     }
 }

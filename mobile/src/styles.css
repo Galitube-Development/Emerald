@@ -602,10 +602,9 @@ input[type="range"] {
   list-style: none;
   margin-left: -1.4em;
 }
+/* The text wraps beside the box; links, bold and lists inside it flow as anywhere else. */
 .preview li:has(> input[type="checkbox"]) {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+  padding-left: 28px;
 }
 .preview li > p:has(> input[type="checkbox"]) {
   margin: 0;
@@ -622,10 +621,9 @@ input[type="range"] {
   accent-color: var(--md-primary);
   vertical-align: -3px;
   margin: 0 10px 0 0;
-  transform: translateY(3px);
 }
 .preview li:has(> input[type="checkbox"]) > input {
-  margin: 0;
+  margin: 0 6px 0 -28px;
 }
 .preview table {
   border-collapse: collapse;
@@ -2218,4 +2216,29 @@ html.scanning body > *:not(.scanner) {
   background: transparent;
   color: var(--md-on-surface);
   font: 400 16px/1.6 var(--font);
+}
+
+/* ------------------------------------------------------------------ web app */
+/* Signing in (web/Gate.tsx). */
+.center-text {
+  text-align: center;
+}
+.found {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--md-primary);
+}
+.found > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--md-on-surface);
+}
+.secret {
+  -webkit-text-security: disc;
+}
+/* Signing in again, over the app and whatever is open in it. */
+.page.again {
+  z-index: 60;
 }

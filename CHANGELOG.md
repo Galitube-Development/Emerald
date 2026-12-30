@@ -14,14 +14,18 @@ Nightly. Pre-releases need no version bump: every push to `BetaAlpha` or `premad
 the next minor version with `-beta.N` or `-nightly.N` (counting from 1) (the five newest of each are kept),
 with notes from `## Unreleased`.
 
-## Unreleased
+## 2.6.0
 
+- Android: two widgets for the home screen. **Quick actions** starts a new note, opens today's note or goes to search with one tap; **Recently edited** lists the newest notes of the open vault. Long-press an empty spot on the home screen and choose **Widgets** to add them. Changes from other devices appear in them once Emerald has synced, which it does while it is open
+- Emerald in your browser: open **app.getemerald.de**, enter the address of your own server and sign in with a PIN from **Settings › Devices** or with your server token. You get your notes with tabs, preview, links, search, graph and shortcuts, like in the desktop app, and on a phone like in the Android app. Everything loads from your server over an encrypted connection, and the browser keeps no notes. It remembers your login only if you allow it, and **Settings › Devices** lists the signed-in browsers and signs them out. Your server needs this version and an `https://` address
 - Share single vaults with someone else: under **Settings › Devices**, tick the vaults and make a code. The person who uses it sees and edits only those vaults, and you can end their access at any time. Your server needs this version too. Devices that are already paired keep access to every vault
 - Only notes (`.md`) sync now. Pictures and other files stay on the computer they are on; nothing that was already synced is deleted. Update all your devices together with the server: an older Emerald stops with a sync error when it tries to upload another kind of file
 - Android: swipe sideways on the home screen to change tabs, and swipe right in a note to go back to your notes. Swiping over a wide table or code block scrolls it instead of leaving the note
 - Android: sliding your finger after a long press on a note no longer moves it to the Trash
 - More kinds of lists: bullets (•), dashes (–), arrows (›) and numbered lists (1. 2. 3.). On the computer, right-click in the editor › **List style**, use the command palette, or type `/` at the start of a line (with the Slash commands plugin on); on Android, tap **List** above the keyboard. It changes the line you're on or all selected lines; pick the same kind again to turn the list off
 - Lists written with `*` now show dashes and lists written with `+` show arrows, in the preview on the computer and in the editor on Android; lists written with `-` keep their dots. The text of your notes doesn't change
+- Android: in the preview, a task with a link or bold text stays on one line instead of breaking into columns
+- Android: links to websites and e-mail addresses in a note open when you tap them
 - On the computer, a right-click on selected text in the editor keeps the selection, so **Copy link to selected text** works from the menu
 - On the computer, pressing Enter after a task in a numbered or arrow list starts the next task with an empty checkbox
 - Android: typing in long notes and moving the cursor is smoother, and the graph stops redrawing once it has settled

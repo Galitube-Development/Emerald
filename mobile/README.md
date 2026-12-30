@@ -17,6 +17,7 @@ private storage and sync with any Emerald Server.
 - Graph view with folder colours and a "This note" local graph
 - Trash in the vault's `.trash` folder (same layout as the desktop, so either can restore)
 - Sync: scan the QR code from a computer's Settings › Devices › Add another device, pair with a one-time code or address + token, named or main server vault, live updates
+- Home screen widgets: "Quick actions" (new note, today's note, search) and "Recently edited" (the open vault's newest notes). They show changes from other devices once Emerald has synced, which it does while it is open
 - In-app updates: Settings › Updates checks GitHub releases (Stable, Beta or Nightly), verifies the APK against the release's SHA256SUMS and opens Android's installer
   (Emerald Server 2.2+), "Add another device" codes, and part-by-part conflict Compare
 - Material Design 3: colour roles from one seed colour (six accents to pick), M3 components (navigation bar, FAB, bottom sheets, dialogs, snackbars, switches, segmented buttons, ripples), light, dark or system theme, text size, readable line length, monospace editor
@@ -52,10 +53,26 @@ npm run android:dev     # on a connected phone or emulator
 npm run android:build   # release APK (sign it before installing)
 ```
 
-`cargo test` in `src-tauri/` runs the Rust tests (vault files, trash, search, links).
+`cargo test` in the repository's root folder tests what the app shares with the server (vault
+files, trash, search, links); `cargo test` in `src-tauri/` checks the app's own Rust code.
+
+The home screen widgets are Kotlin (`android/Widgets.kt`, `android/WidgetPlugin.kt`) with
+their layouts and colours in `android/res`. `build-apk.sh` copies them into the generated
+Android project and declares them in its manifest. `npm run dev:mock` with `?widget=new`,
+`today`, `search` or a note's path in the address acts out a tap on one.
 
 The GitHub Actions workflow `.github/workflows/android.yml` builds a debug APK on every push
 to `mobile-android`; download it from the run's artifacts and install it on your phone.
+
+## Web app
+
+`npm run build:web` builds the web app for app.getemerald.de into `dist-web`, with the
+headers for Cloudflare Pages (`_headers`). It is the same interface; `src/web` replaces the
+Rust side with requests to the user's own server (`/web` in the root crate's `src/web.rs`) and
+adds the login and the desktop layout. Nothing in `src/web` ends up in the Android app.
+
+It needs a server with an `https://` address that allows the page's origin: set
+`EMERALD_WEB_ORIGIN` on the server when the page doesn't run at `https://app.getemerald.de`.
 
 ## Google Play version
 
@@ -70,5 +87,5 @@ be installed side by side.
 
 ## Not yet
 
-Editor syntax highlighting, attachments and images, folder rename link updates, home-screen
-widgets, background sync while the app is closed, and iOS.
+Editor syntax highlighting, attachments and images, folder rename link updates, background
+sync while the app is closed, and iOS.

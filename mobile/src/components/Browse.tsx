@@ -2,7 +2,7 @@
 // Notes and Search also open over a note (a tapped #tag, a swipe in from the left edge),
 // as a page that Back closes.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, folderOf, leaf, type Hit } from "../api";
+import { api, folderOf, leaf, WEB, type Hit } from "../api";
 import { neighbour } from "../fling";
 import { useFling, usePullToRefresh } from "../gestures";
 import { haptic } from "../haptics";
@@ -128,7 +128,7 @@ export function BrowsePage({ tab }: { tab: "notes" | "search" }) {
   );
 }
 
-function NotesActions() {
+export function NotesActions() {
   const s = useStore();
   const [sortMenu, setSortMenu] = useState(false);
   return (
@@ -198,8 +198,18 @@ function NotesScreen() {
   );
 }
 
+/** Every tag and how many notes have it, the most used first. */
+export function useTags(): Array<[string, number]> {
+  const { index } = useStore();
+  return useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of index) for (const t of n.tags) m.set(t, (m.get(t) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [index]);
+}
+
 /** Search notes; before you type, the tags to search by. */
-function SearchScreen({ onBack }: { onBack?: () => void }) {
+export function SearchScreen({ onBack }: { onBack?: () => void }) {
   const s = useStore();
   const input = useRef<HTMLInputElement>(null);
   const [hits, setHits] = useState<Hit[]>([]);
@@ -212,22 +222,26 @@ function SearchScreen({ onBack }: { onBack?: () => void }) {
   useEffect(() => {
     if (!query.trim()) return setHits([]);
     setBusy(true);
+    // The answer to an older search can come after the one to a newer.
+    let old = false;
     const t = setTimeout(
       () =>
         api
           .search(query)
-          .then(setHits)
-          .catch(() => setHits([]))
-          .finally(() => setBusy(false)),
-      150,
+          .catch(() => [])
+          .then((h) => {
+            if (old) return;
+            setHits(h);
+            setBusy(false);
+          }),
+      WEB ? 250 : 150,
     );
-    return () => clearTimeout(t);
+    return () => {
+      old = true;
+      clearTimeout(t);
+    };
   }, [query, s.tree]);
-  const tags = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const n of s.index) for (const t of n.tags) m.set(t, (m.get(t) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, [s.index]);
+  const tags = useTags();
 
   return (
     <>
@@ -323,8 +337,8 @@ function MoreScreen() {
       {row("cmd", "Commands", "Jump to a note or run any command", () => s.setOverlay({ kind: "palette" }))}
       {row("trash", "Trash", "Deleted notes, ready to restore", () => s.setOverlay({ kind: "trash" }))}
       {row("vault", "Switch vault", `Now: ${s.vault}`, () => setVaultMenu(true))}
-      {row("cloud", "Sync", s.sync.info ? s.sync.info.server : "Off: notes stay on this phone", () => s.setOverlay({ kind: "settings", section: "sync" }))}
-      {row("settings", "Settings", "Sync, vaults, appearance", () => s.setOverlay({ kind: "settings" }))}
+      {!WEB && row("cloud", "Sync", s.sync.info ? s.sync.info.server : "Off: notes stay on this phone", () => s.setOverlay({ kind: "settings", section: "sync" }))}
+      {row("settings", "Settings", WEB ? "Appearance, editor, sign out" : "Sync, vaults, appearance", () => s.setOverlay({ kind: "settings" }))}
       <SyncStatus />
       {vaultMenu && <VaultMenu onClose={() => setVaultMenu(false)} />}
     </div>
@@ -341,7 +355,7 @@ export function SyncStatus() {
   }, []);
   const ago = last ? relative(last) : null;
   const text =
-    state === "off" ? "Sync off" : state === "syncing" ? "Syncing…" : state === "error" ? "Can't reach the server" : ago ? `Synced ${ago}` : "Sync on";
+    state === "off" ? "Sync off" : state === "syncing" ? "Syncing…" : state === "error" ? "Can't reach the server" : WEB ? "Connected" : ago ? `Synced ${ago}` : "Sync on";
   return (
     <button
       className={"sync-status " + state}
@@ -378,26 +392,28 @@ function VaultMenu({ onClose }: { onClose: () => void }) {
               if (v.name !== s.vault) void s.switchVault(v.name);
             }}
           >
-            <Icon name={v.server ? "cloud" : "phone"} />
+            <Icon name={WEB ? "vault" : v.server ? "cloud" : "phone"} />
             <div>
               <div>{v.name}</div>
               <div className="muted small">
-                {v.notes} notes · {v.server ? `synced${v.serverVault ? ` with “${v.serverVault}”` : ""}` : "only on this phone"}
+                {v.notes} notes{WEB ? "" : v.server ? ` · synced${v.serverVault ? ` with “${v.serverVault}”` : ""}` : " · only on this phone"}
               </div>
             </div>
             {v.name === s.vault && <Icon name="check" />}
           </button>
         ))}
       </div>
-      <button
-        className="wide"
-        onClick={() => {
-          onClose();
-          s.setOverlay({ kind: "settings", section: "vaults" });
-        }}
-      >
-        All vaults, new vault, open from server…
-      </button>
+      {!WEB && (
+        <button
+          className="wide"
+          onClick={() => {
+            onClose();
+            s.setOverlay({ kind: "settings", section: "vaults" });
+          }}
+        >
+          All vaults, new vault, open from server…
+        </button>
+      )}
     </Sheet>
   );
 }

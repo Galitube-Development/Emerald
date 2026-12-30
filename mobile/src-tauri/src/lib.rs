@@ -3,10 +3,8 @@
 //! app's private storage and sync with an Emerald server through the same engine as the
 //! desktop client (`emerald::sync`).
 
-mod notes;
-mod vault;
-
 use anyhow::{anyhow, ensure, Result};
+use emerald::local::{self, Local};
 use emerald::sync::{self, Connection};
 use emerald::update::{self, Channel, Release};
 use serde::{Deserialize, Serialize};
@@ -21,7 +19,6 @@ use std::{
     time::Duration,
 };
 use tauri::{Emitter, Manager, State};
-use vault::Local;
 
 /// What the app remembers between launches, in `<app data>/app.json`. Holds the server
 /// token, so it stays in the app's private storage and is never shown to the interface.
@@ -67,6 +64,11 @@ struct App {
     cache: PathBuf,
 }
 
+/// Folder that holds the app's local vaults, one subfolder per vault.
+fn vaults_dir(data: &std::path::Path) -> PathBuf {
+    data.join("vaults")
+}
+
 impl App {
     fn load(data: PathBuf, cache: PathBuf) -> Self {
         let config = fs::read(data.join("app.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_else(|| Config { channel: nightly(), ..Default::default() });
@@ -79,7 +81,7 @@ impl App {
         self.open.lock().unwrap().clone().ok_or_else(|| anyhow!("Open a vault first"))
     }
     fn root(&self, name: &str) -> PathBuf {
-        vault::vaults_dir(&self.data).join(name)
+        vaults_dir(&self.data).join(name)
     }
     fn connection(&self, name: &str) -> Option<Connection> {
         self.config.lock().unwrap().connections.get(name).cloned()
@@ -230,7 +232,7 @@ async fn vault_remove(app: Shared<'_>, name: String, delete: bool) -> Result<(),
 // ------------------------------------------------------------------- notes
 
 #[tauri::command]
-async fn tree(app: Shared<'_>) -> Result<vault::Tree, String> {
+async fn tree(app: Shared<'_>) -> Result<local::Tree, String> {
     blocking(&app, |a| a.current()?.local.tree()).await
 }
 
@@ -275,7 +277,7 @@ async fn trash(app: Shared<'_>, path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn trash_list(app: Shared<'_>) -> Result<Vec<vault::TrashItem>, String> {
+async fn trash_list(app: Shared<'_>) -> Result<Vec<local::TrashItem>, String> {
     blocking(&app, |a| a.current()?.local.trash_list()).await
 }
 
@@ -295,17 +297,17 @@ async fn trash_empty(app: Shared<'_>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn index(app: Shared<'_>) -> Result<Vec<vault::NoteMeta>, String> {
+async fn index(app: Shared<'_>) -> Result<Vec<local::NoteMeta>, String> {
     blocking(&app, |a| a.current()?.local.index()).await
 }
 
 #[tauri::command]
-async fn backlinks(app: Shared<'_>, path: String) -> Result<Vec<vault::Backlink>, String> {
+async fn backlinks(app: Shared<'_>, path: String) -> Result<Vec<local::Backlink>, String> {
     blocking(&app, move |a| a.current()?.local.backlinks(&path)).await
 }
 
 #[tauri::command]
-async fn outline(app: Shared<'_>, path: String) -> Result<Vec<vault::Heading>, String> {
+async fn outline(app: Shared<'_>, path: String) -> Result<Vec<local::Heading>, String> {
     blocking(&app, move |a| a.current()?.local.outline(&path)).await
 }
 
@@ -315,7 +317,7 @@ async fn resolve(app: Shared<'_>, from: String, target: String) -> Result<String
 }
 
 #[tauri::command]
-async fn search(app: Shared<'_>, query: String) -> Result<Vec<vault::Hit>, String> {
+async fn search(app: Shared<'_>, query: String) -> Result<Vec<local::Hit>, String> {
     blocking(&app, move |a| a.current()?.local.search(&query)).await
 }
 
@@ -323,13 +325,8 @@ async fn search(app: Shared<'_>, query: String) -> Result<Vec<vault::Hit>, Strin
 #[tauri::command]
 async fn daily(app: Shared<'_>) -> Result<String, String> {
     blocking(&app, |a| {
-        let o = a.current()?;
         let today = chrono::Local::now().date_naive();
-        let name = format!("Daily/{today}.md");
-        if !o.local.exists(&name) {
-            o.local.write(&name, &format!("# {}\n\n", today.format("%A, %B %-d, %Y")))?;
-        }
-        Ok(name)
+        a.current()?.local.daily(today)
     })
     .await
 }
@@ -572,6 +569,15 @@ async fn sync_issue_guest(app: Shared<'_>, name: String, vaults: Vec<String>) ->
 async fn sync_remove_guest(app: Shared<'_>, id: String) -> Result<(), String> {
     blocking(&app, move |a| sync::remove_guest(&synced_connection(a)?, &id)).await
 }
+/// The browsers signed in to the web app with this server.
+#[tauri::command]
+async fn sync_browsers(app: Shared<'_>) -> Result<Vec<emerald::web::Browser>, String> {
+    blocking(&app, |a| sync::browsers(&synced_connection(a)?)).await
+}
+#[tauri::command]
+async fn sync_remove_browser(app: Shared<'_>, id: String) -> Result<(), String> {
+    blocking(&app, move |a| sync::remove_browser(&synced_connection(a)?, &id)).await
+}
 
 /// Download a server vault into a new local vault of the same name and open it.
 #[tauri::command]
@@ -795,6 +801,60 @@ fn save_opened_file(handle: tauri::AppHandle, uri: String, text: String) -> Resu
     }
 }
 
+#[cfg(target_os = "android")]
+struct Widgets(tauri::plugin::PluginHandle<tauri::Wry>);
+
+/// The home screen widgets. The Kotlin half (android/WidgetPlugin.kt and Widgets.kt, copied by
+/// build-apk.sh) draws them from the vault folder, also while Emerald isn't running, and
+/// hands over what was tapped.
+#[cfg(target_os = "android")]
+fn widget_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("widgets")
+        .setup(|app, api| {
+            let h = api.register_android_plugin(ANDROID_PACKAGE, "WidgetPlugin")?;
+            app.manage(Widgets(h));
+            Ok(())
+        })
+        .build()
+}
+
+/// What was tapped on a widget: `new`, `today`, `search`, or `note` with its vault and path.
+#[derive(Serialize, Deserialize, Default)]
+struct WidgetTap {
+    action: Option<String>,
+    vault: Option<String>,
+    path: Option<String>,
+}
+
+/// The tap waiting to be acted on, once.
+#[tauri::command]
+fn widget_tap(handle: tauri::AppHandle) -> Result<Option<WidgetTap>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let t: WidgetTap = handle.state::<Widgets>().0.run_mobile_plugin("pending", serde_json::json!({})).map_err(|e| e.to_string())?;
+        Ok(t.action.is_some().then_some(t))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = handle;
+        Ok(None)
+    }
+}
+
+/// The vault changed: draw the widgets again.
+#[tauri::command]
+fn widget_refresh(handle: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        handle.state::<Widgets>().0.run_mobile_plugin::<serde_json::Value>("refresh", serde_json::json!({})).map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = handle;
+        Ok(())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[allow(unused_mut)]
@@ -805,7 +865,7 @@ pub fn run() {
     }
     #[cfg(target_os = "android")]
     {
-        builder = builder.plugin(torch_plugin()).plugin(open_file_plugin());
+        builder = builder.plugin(torch_plugin()).plugin(open_file_plugin()).plugin(widget_plugin());
     }
     #[cfg(all(target_os = "android", not(play)))]
     {
@@ -814,7 +874,7 @@ pub fn run() {
     builder
         .setup(|app| {
             let data = app.path().app_data_dir()?;
-            fs::create_dir_all(vault::vaults_dir(&data))?;
+            fs::create_dir_all(vaults_dir(&data))?;
             let cache = app.path().app_cache_dir()?;
             app.manage(Arc::new(App::load(data, cache)));
             Ok(())
@@ -823,6 +883,8 @@ pub fn run() {
             torch,
             opened_file,
             save_opened_file,
+            widget_tap,
+            widget_refresh,
             app_state,
             vault_restore,
             vault_open,
@@ -859,6 +921,8 @@ pub fn run() {
             sync_people,
             sync_issue_guest,
             sync_remove_guest,
+            sync_browsers,
+            sync_remove_browser,
             update_check,
             update_channel,
             update_install,
