@@ -537,7 +537,7 @@ mod tests {
     }
     use std::time::Instant;
     fn serve(dir: &Path, token: &str) -> String {
-        let app = crate::api().with_state(Vault::new(dir.to_owned(), token.to_owned()).unwrap());
+        let app = crate::server(Vault::new(dir.to_owned(), token.to_owned()).unwrap());
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         listener.set_nonblocking(true).unwrap();

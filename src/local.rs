@@ -1,10 +1,10 @@
-//! File operations on one local vault folder: list, read, write, rename, trash, search and
-//! the link index. Paths are vault-relative with `/` separators and are checked with the
-//! same rules as the sync server (`emerald::target`), so nothing can escape the folder.
+//! File operations on one vault folder: list, read, write, rename, trash, search and the link
+//! index. The Android app uses them on its own vaults, and the server for the web app
+//! (`crate::web`). Paths are vault-relative with `/` separators and are checked with the same
+//! rules as the sync server (`target`, `main_target`), so nothing can escape the folder.
 
-use crate::notes;
+use crate::{atomic, is_note, is_reserved_top, main_target, notes, target, valid_name};
 use anyhow::{anyhow, ensure, Result};
-use emerald::{atomic, target};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -74,17 +74,55 @@ fn millis(t: std::io::Result<std::time::SystemTime>) -> i64 {
     t.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
 }
 
+/// Whose folder it is, which decides what may be touched in it.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// A vault on this device.
+    Device,
+    /// The server's main vault: the folder that also holds `Vaults/`, where the named vaults
+    /// are, and `.emerald/`. Neither may be reached from here, whoever asks.
+    ServerMain,
+    /// A named vault on the server.
+    ServerNamed,
+}
+
 pub struct Local {
     pub root: PathBuf,
+    kind: Kind,
 }
 
 impl Local {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self { root, kind: Kind::Device }
     }
 
+    /// A vault on the server, changed by the web app: only notes, like in sync. `main` is the
+    /// server's main vault, whose `root` is the canonical server folder.
+    pub fn on_server(root: PathBuf, main: bool) -> Self {
+        Self { root, kind: if main { Kind::ServerMain } else { Kind::ServerNamed } }
+    }
+
+    /// Every path goes through here, also those that come from a file name in the trash.
     fn path(&self, name: &str) -> Result<PathBuf> {
-        target(&self.root, name.trim_end_matches('/'))
+        let name = name.trim_end_matches('/');
+        if self.kind == Kind::ServerMain {
+            main_target(&self.root, name)
+        } else {
+            target(&self.root, name)
+        }
+    }
+
+    /// Like `path`, for a file about to be read or written: on the server only notes.
+    fn note(&self, name: &str) -> Result<PathBuf> {
+        ensure!(self.kind == Kind::Device || is_note(name), "Only Markdown notes (.md) can be opened here");
+        self.path(name)
+    }
+
+    /// Refuses to turn a note into another kind of file, or the other way round, on the server.
+    fn same_kind(&self, old: &Path, to: &str) -> Result<()> {
+        let note = || is_note(&old.to_string_lossy()) && is_note(to);
+        ensure!(self.kind == Kind::Device || old.is_dir() || note(), "Only Markdown notes (.md) can be changed here, and they keep that ending");
+        Ok(())
     }
 
     pub fn tree(&self) -> Result<Tree> {
@@ -92,15 +130,22 @@ impl Local {
         for entry in walkdir::WalkDir::new(&self.root)
             .min_depth(1)
             .into_iter()
-            .filter_entry(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .filter_entry(|e| {
+                let n = e.file_name().to_string_lossy();
+                !n.starts_with('.') && !(self.kind == Kind::ServerMain && e.depth() == 1 && is_reserved_top(&n))
+            })
         {
             let e = entry?;
             let Some(rel) = e.path().strip_prefix(&self.root).ok().and_then(|r| r.to_str()).map(|s| s.replace(std::path::MAIN_SEPARATOR, "/")) else {
                 continue;
             };
+            // A name the vault rules refuse can't be opened, so it isn't offered.
+            if valid_name(&rel).is_err() {
+                continue;
+            }
             if e.file_type().is_dir() {
                 out.dirs.push(format!("{rel}/"));
-            } else if e.file_type().is_file() {
+            } else if e.file_type().is_file() && (self.kind == Kind::Device || is_note(&rel)) {
                 let m = e.metadata()?;
                 out.files.push(FileInfo { path: rel, modified: millis(m.modified()), created: millis(m.created()), size: m.len() });
             }
@@ -124,7 +169,7 @@ impl Local {
     }
 
     pub fn read(&self, name: &str) -> Result<String> {
-        let p = self.path(name)?;
+        let p = self.note(name)?;
         match fs::read(&p) {
             Ok(b) => Ok(String::from_utf8_lossy(&b).into_owned()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -133,11 +178,29 @@ impl Local {
     }
 
     pub fn write(&self, name: &str, text: &str) -> Result<()> {
-        let p = self.path(name)?;
+        let p = self.note(name)?;
         if fs::read(&p).ok().as_deref() == Some(text.as_bytes()) {
             return Ok(());
         }
         atomic(&p, text.as_bytes())
+    }
+
+    /// The bytes of a note, or `None` when there is none by that name.
+    pub fn bytes(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        match fs::read(self.note(name)?) {
+            Ok(b) => Ok(Some(b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// The daily note of a day, `Daily/YYYY-MM-DD.md` as on the desktop. Created if missing.
+    pub fn daily(&self, day: chrono::NaiveDate) -> Result<String> {
+        let name = format!("Daily/{day}.md");
+        if !self.exists(&name) {
+            self.write(&name, &format!("# {}\n\n", day.format("%A, %B %-d, %Y")))?;
+        }
+        Ok(name)
     }
 
     pub fn exists(&self, name: &str) -> bool {
@@ -170,6 +233,7 @@ impl Local {
     pub fn rename(&self, from: &str, to: &str) -> Result<()> {
         let (a, b) = (self.path(from)?, self.path(to)?);
         ensure!(a.exists(), "\"{from}\" doesn't exist any more");
+        self.same_kind(&a, to.trim_end_matches('/'))?;
         // A case-only rename on a case-insensitive disk points at the same file.
         ensure!(!b.exists() || from.eq_ignore_ascii_case(to), "\"{}\" already exists", to.trim_end_matches('/'));
         if let Some(p) = b.parent() {
@@ -183,7 +247,7 @@ impl Local {
         let stem = name.trim_end_matches(".md");
         let (folder, leaf) = (notes::folder_of(stem), notes::leaf_file(stem));
         let n = self.free_name(folder, &format!("{leaf} copy"));
-        fs::copy(self.path(name)?, self.path(&n)?)?;
+        fs::copy(self.note(name)?, self.note(&n)?)?;
         Ok(n)
     }
 
@@ -197,6 +261,7 @@ impl Local {
         let name = name.trim_end_matches('/');
         let p = self.path(name)?;
         ensure!(p.exists(), "\"{name}\" doesn't exist any more");
+        self.same_kind(&p, name)?;
         let dir = self.trash_dir();
         fs::create_dir_all(&dir)?;
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
@@ -221,7 +286,9 @@ impl Local {
             for e in rd.flatten() {
                 let file = e.file_name().to_string_lossy().into_owned();
                 if let Some((path, when)) = notes::trash_entry(&file) {
-                    out.push(TrashItem { file, path, when });
+                    if self.kind == Kind::Device || is_note(&path) || e.path().is_dir() {
+                        out.push(TrashItem { file, path, when });
+                    }
                 }
             }
         }
@@ -239,6 +306,7 @@ impl Local {
         let from = self.trash_file(file)?;
         let (name, _) = notes::trash_entry(file).ok_or_else(|| anyhow!("Unknown trash entry"))?;
         let to = self.path(&name)?;
+        self.same_kind(&from, &name)?;
         ensure!(!to.exists(), "\"{name}\" already exists");
         if let Some(p) = to.parent() {
             fs::create_dir_all(p)?;
@@ -257,12 +325,9 @@ impl Local {
         Ok(())
     }
 
+    /// Delete everything `trash_list` shows, and nothing it doesn't.
     pub fn empty_trash(&self) -> Result<()> {
-        let d = self.trash_dir();
-        if d.exists() {
-            fs::remove_dir_all(d)?;
-        }
-        Ok(())
+        self.trash_list()?.iter().try_for_each(|t| self.delete_forever(&t.file))
     }
 
     /// Every note's title, tags and resolved links, for the sidebar, graph and `[[` picker.
@@ -373,11 +438,6 @@ fn snippet_of(line: &str, word: &str) -> Option<(String, usize, usize)> {
     Some((s.trim_end().to_owned(), start, start + w.len()))
 }
 
-/// Folder that holds the app's local vaults, one subfolder per vault.
-pub fn vaults_dir(data: &Path) -> PathBuf {
-    data.join("vaults")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,5 +501,84 @@ mod tests {
         assert_eq!(v.resolve_conflict("Idea-conflict-0123456789abcdef.md", "both").unwrap(), "Idea.md");
         assert_eq!(v.read("Idea.md").unwrap(), "both");
         assert!(!v.exists("Idea-conflict-0123456789abcdef.md"));
+    }
+
+    fn server() -> (tempfile::TempDir, Local, Local) {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("Vaults/Team")).unwrap();
+        fs::create_dir_all(root.join(".emerald")).unwrap();
+        fs::write(root.join(".emerald/access.json"), "[]").unwrap();
+        fs::write(root.join("Vaults/Team/Plan.md"), "team").unwrap();
+        let team = Local::on_server(root.join("Vaults/Team"), false);
+        (d, Local::on_server(root, true), team)
+    }
+
+    #[test]
+    fn the_main_vault_on_a_server_never_reaches_the_named_ones() {
+        let (d, main, team) = server();
+        main.write("Idea.md", "x").unwrap();
+        let t = main.tree().unwrap();
+        assert_eq!(t.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["Idea.md"]);
+        assert!(t.dirs.is_empty(), "{:?}", t.dirs);
+        for p in ["Vaults/Team/Plan.md", "vaults/Team/New.md", "Vaults", ".emerald/access.json"] {
+            assert!(main.read(p).is_err(), "{p}");
+            assert!(main.write(p, "x").is_err(), "{p}");
+            assert!(main.trash(p).is_err(), "{p}");
+            assert!(main.rename(p, "Mine.md").is_err(), "{p}");
+            assert!(main.rename("Idea.md", p).is_err(), "{p}");
+            assert!(!main.exists(p), "{p}");
+        }
+        assert!(main.create_folder("Vaults/Mine").is_err());
+        assert!(main.create_note("Vaults/Team").is_err());
+        // Windows' short names lead to the same folders, on disks that have them.
+        if d.path().join("EMERAL~1").exists() {
+            assert!(main.write("EMERAL~1/x.md", "x").is_err());
+        }
+        assert_eq!(team.read("Plan.md").unwrap(), "team");
+        // The trash turns `__` back into folders: a way around, if restoring didn't look.
+        main.write("Vaults__Team__New.md", "smuggled").unwrap();
+        let f = main.trash("Vaults__Team__New.md").unwrap();
+        assert!(main.restore(&f).is_err());
+        assert!(!d.path().join("Vaults/Team/New.md").exists());
+    }
+
+    #[test]
+    fn only_notes_are_touched_on_a_server() {
+        let (d, _main, team) = server();
+        fs::write(d.path().join("Vaults/Team/chart.png"), "img").unwrap();
+        assert_eq!(team.tree().unwrap().files.len(), 1);
+        assert!(team.read("chart.png").is_err());
+        assert!(team.write("page.html", "x").is_err());
+        assert!(team.rename("Plan.md", "Plan.html").is_err());
+        assert!(team.rename("chart.png", "chart.md").is_err());
+        assert!(team.trash("chart.png").is_err());
+        assert!(team.duplicate("chart.png").is_err());
+        // Something trashed before the web app came along isn't listed, so emptying keeps it.
+        fs::create_dir_all(d.path().join("Vaults/Team/.trash")).unwrap();
+        fs::write(d.path().join("Vaults/Team/.trash/20261201-100000-old.png"), "img").unwrap();
+        assert!(team.restore("20261201-100000-old.png").is_err());
+        team.trash("Plan.md").unwrap();
+        assert_eq!(team.trash_list().unwrap().len(), 1);
+        team.empty_trash().unwrap();
+        assert!(team.trash_list().unwrap().is_empty());
+        assert!(d.path().join("Vaults/Team/.trash/20261201-100000-old.png").exists());
+        // Folders go to the trash and come back with what is in them.
+        team.write("A/B/One.md", "1").unwrap();
+        let f = team.trash("A/B/").unwrap();
+        assert!(!team.exists("A/B/One.md"));
+        assert_eq!(team.restore(&f).unwrap(), "A/B");
+        assert_eq!(team.read("A/B/One.md").unwrap(), "1");
+    }
+
+    #[test]
+    fn the_daily_note_keeps_what_was_written() {
+        let (_d, v) = vault();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 12, 2).unwrap();
+        assert_eq!(v.daily(day).unwrap(), "Daily/2026-12-02.md");
+        assert_eq!(v.read("Daily/2026-12-02.md").unwrap(), "# Wednesday, December 2, 2026\n\n");
+        v.write("Daily/2026-12-02.md", "mine").unwrap();
+        v.daily(day).unwrap();
+        assert_eq!(v.read("Daily/2026-12-02.md").unwrap(), "mine");
     }
 }

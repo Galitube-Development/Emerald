@@ -1958,7 +1958,7 @@ fn start_host(h: &HostPrefs) -> Result<()> {
     let state = emerald::Vault::new(h.folder.clone(), h.token.clone())?;
     let listener = std::net::TcpListener::bind(("0.0.0.0", h.port)).map_err(|e| anyhow::anyhow!("Couldn't use port {} for the built-in server: {e}", h.port))?;
     listener.set_nonblocking(true)?;
-    let app = emerald::api().with_state(state.clone());
+    let app = emerald::server(state.clone());
     std::thread::Builder::new().name("built-in server".into()).spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
         rt.block_on(async move {

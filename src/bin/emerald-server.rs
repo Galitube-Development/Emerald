@@ -26,7 +26,11 @@ async fn main() -> anyhow::Result<()> {
         token.len() >= 32,
         "Set EMERALD_TOKEN to a random secret of at least 32 characters"
     );
-    let vault = Vault::new(a.folder, token)?;
+    let mut vault = Vault::new(a.folder, token)?;
+    // For a web app you host yourself, next to app.getemerald.de.
+    if let Some(origin) = std::env::var("EMERALD_WEB_ORIGIN").ok().filter(|o| !o.trim().is_empty()) {
+        vault.web = std::sync::Arc::new(emerald::web::Web::with_origin(&origin)?);
+    }
     if a.pair {
         let code = vault.pairing.issue();
         println!("Pairing code: {code} (works once, for 10 minutes)");
@@ -41,7 +45,7 @@ async fn main() -> anyhow::Result<()> {
             None => println!("Add --public-url <address> to also print a QR code for phones."),
         }
     }
-    let app = emerald::api().with_state(vault);
+    let app = emerald::server(vault);
     let listener = tokio::net::TcpListener::bind(a.listen).await?;
     // Hosting panels such as Pterodactyl wait for this line to mark the server as running.
     println!("Emerald server listening on {}", listener.local_addr()?);

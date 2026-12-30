@@ -1,6 +1,7 @@
-//! Note text helpers shared in spirit with the desktop client (`src/bin/emerald.rs`):
-//! tags, `[[links]]`, link resolution, backlink context, conflict copies and trash names.
-//! They follow the same rules so a vault behaves the same on the phone and the computer.
+//! Note text helpers for the Android app and the server's web app side, shared in spirit with
+//! the desktop client (`src/bin/emerald.rs`): tags, `[[links]]`, link resolution, backlink
+//! context, conflict copies and trash names. They follow the same rules so a vault behaves
+//! the same on the phone, in the browser and on the computer.
 
 use std::collections::{BTreeSet, HashMap};
 

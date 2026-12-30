@@ -68,6 +68,18 @@ pub fn target(root: &Path, name: &str) -> Result<PathBuf> {
 pub fn is_note(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case("md"))
 }
+/// Like [`target`], in the server's main vault: never into `Vaults/`, where the named vaults
+/// are, nor into a folder starting with a dot. `root` must be canonical.
+pub fn main_target(root: &Path, name: &str) -> Result<PathBuf> {
+    ensure!(!is_reserved_top(name.split('/').next().unwrap_or("")), "The Vaults folder is reserved for named vaults");
+    let p = target(root, name)?;
+    // The disk may know a folder by a second name, such as Windows' short EMERAL~1 for
+    // .emerald. Look at where the path really leads.
+    let real = p.ancestors().find(|a| a.exists()).and_then(|a| a.canonicalize().ok());
+    let first = real.as_deref().and_then(|r| r.strip_prefix(root).ok()).map(|r| r.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default());
+    ensure!(first.is_some_and(|f| !f.starts_with('.') && !is_reserved_top(&f)), "Invalid vault path");
+    Ok(p)
+}
 /// Server folder that holds the named vaults: `<server folder>/Vaults/<name>/…`.
 pub const VAULTS_DIR: &str = "Vaults";
 fn is_reserved_top(first: &str) -> bool {
@@ -202,6 +214,8 @@ pub struct Vault {
     pub lock: Arc<Mutex<()>>,
     pub feed: Arc<Feed>,
     pub pairing: Arc<Pairing>,
+    /// Browsers signed in with the web app.
+    pub web: Arc<web::Web>,
 }
 /// How long a pairing code works after it is made.
 pub const PAIR_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
@@ -261,14 +275,19 @@ impl Vault {
             lock: Default::default(),
             feed: Default::default(),
             pairing: Default::default(),
+            web: Default::default(),
         })
     }
     pub fn auth(&self, h: &HeaderMap) -> bool {
-        h.get("authorization")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .is_some_and(|v| bool::from(v.as_bytes().ct_eq(self.token.as_bytes())))
+        bearer(h).is_some_and(|t| self.is_token(t))
     }
+    fn is_token(&self, sent: &str) -> bool {
+        sent.as_bytes().ct_eq(self.token.as_bytes()).into()
+    }
+}
+/// The token a request carries, if any.
+fn bearer(h: &HeaderMap) -> Option<&str> {
+    h.get("authorization")?.to_str().ok()?.strip_prefix("Bearer ").filter(|t| !t.is_empty())
 }
 type ErrResp = (StatusCode, String);
 fn bad(e: impl ToString) -> ErrResp {
@@ -297,20 +316,11 @@ impl Scope {
         }
     }
     fn file(&self, v: &Vault, name: &str) -> Result<PathBuf, ErrResp> {
-        if matches!(self, Scope::Main) && is_reserved_top(name.split('/').next().unwrap_or("")) {
-            return Err(bad("The Vaults folder is reserved for named vaults"));
+        match self {
+            Scope::Main => main_target(&v.root, name),
+            Scope::Named(_) => target(&self.root(v)?, name),
         }
-        let p = target(&self.root(v)?, name).map_err(bad)?;
-        if matches!(self, Scope::Main) {
-            // The disk may know a folder by a second name, such as Windows' short EMERAL~1 for
-            // .emerald. Look at where the path really leads.
-            let real = p.ancestors().find(|a| a.exists()).and_then(|a| a.canonicalize().ok());
-            let first = real.as_deref().and_then(|r| r.strip_prefix(&v.root).ok()).map(|r| r.components().next().map(|c| c.as_os_str().to_string_lossy().into_owned()).unwrap_or_default());
-            if first.is_none_or(|f| f.starts_with('.') || is_reserved_top(&f)) {
-                return Err(bad("Invalid vault path"));
-            }
-        }
-        Ok(p)
+        .map_err(bad)
     }
 }
 fn list_in(v: &Vault, h: &HeaderMap, s: Scope) -> Result<Json<Index>, ErrResp> {
@@ -371,7 +381,11 @@ struct After {
 /// from `after`, or after 25 seconds with the unchanged token. Clients call it in a loop to
 /// hear about other clients' uploads within a second.
 async fn changes_in(v: Vault, h: HeaderMap, s: Scope, a: After) -> Result<String, ErrResp> {
-    access::check_vault(&v, &h, &s)?;
+    match access::check_vault(&v, &h, &s) {
+        // Not a token, so it may be a browser that is signed in.
+        Err((StatusCode::UNAUTHORIZED, _)) => web::check_vault(&v, &h, &s)?,
+        other => other?,
+    }
     let key = s.key()?;
     let mut rx = v.feed.tx.subscribe();
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(25);
@@ -416,6 +430,9 @@ async fn named_changes(State(v): State<Vault>, h: HeaderMap, UrlPath(n): UrlPath
 async fn vaults(State(v): State<Vault>, h: HeaderMap) -> Result<Json<Vec<String>>, ErrResp> {
     let who = access::who(&v, &h)?;
     let _g = v.lock.lock().unwrap();
+    named_vaults(&v, &who).map(Json)
+}
+fn named_vaults(v: &Vault, who: &access::Access) -> Result<Vec<String>, ErrResp> {
     let mut out = Vec::new();
     match fs::read_dir(v.root.join(VAULTS_DIR)) {
         Ok(dir) => {
@@ -431,7 +448,7 @@ async fn vaults(State(v): State<Vault>, h: HeaderMap) -> Result<Json<Vec<String>
         Err(e) => return Err(bad(e)),
     }
     out.sort_by_key(|n| n.to_lowercase());
-    Ok(Json(out))
+    Ok(out)
 }
 /// `PUT /vaults/{name}`: create an empty named vault. Creating one that exists is fine.
 async fn create_vault(State(v): State<Vault>, h: HeaderMap, UrlPath(n): UrlPath<String>) -> Result<StatusCode, ErrResp> {
@@ -460,13 +477,20 @@ async fn pair_redeem(State(v): State<Vault>, Json(r): Json<Redeem>) -> Result<Js
 async fn health() -> &'static str {
     "ok"
 }
-pub fn api() -> Router<Vault> {
+/// Everything the server answers, for one server folder.
+pub fn server(v: Vault) -> Router {
+    use axum::routing::{delete, post};
     Router::new()
+        .route("/web", get(web::hello))
+        .route("/web/login", post(web::login).layer(DefaultBodyLimit::max(16 * 1024)))
+        .route("/web/sessions", get(web::sessions))
+        .route("/web/sessions/{id}", delete(web::remove))
+        .route("/web/{command}", post(web::run))
         .route("/health", get(health))
-        .route("/pair", axum::routing::post(pair_issue))
-        .route("/pair/redeem", axum::routing::post(pair_redeem))
+        .route("/pair", post(pair_issue))
+        .route("/pair/redeem", post(pair_redeem))
         .route("/access", get(access::list).post(access::invite))
-        .route("/access/{id}", axum::routing::delete(access::remove))
+        .route("/access/{id}", delete(access::remove))
         .route("/files", get(list))
         .route("/file", get(read).put(write).delete(remove))
         .route("/changes", get(changes))
@@ -475,18 +499,23 @@ pub fn api() -> Router<Vault> {
         .route("/vaults/{vault}/files", get(named_list))
         .route("/vaults/{vault}/file", get(named_read).put(named_write).delete(named_remove))
         .route("/vaults/{vault}/changes", get(named_changes))
-        .route("/share", axum::routing::post(share::share_main))
-        .route("/vaults/{vault}/share", axum::routing::post(share::share_named))
+        .route("/share", post(share::share_main))
+        .route("/vaults/{vault}/share", post(share::share_named))
         .route("/shares", get(share::list))
-        .route("/shares/{id}", axum::routing::delete(share::remove))
+        .route("/shares/{id}", delete(share::remove))
         .route("/s/{id}", get(share::view))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
+        .layer(axum::middleware::from_fn_with_state(v.clone(), web::cors))
+        .with_state(v)
 }
 pub mod access;
+pub mod local;
 pub mod markdown;
 pub mod mcp;
+pub mod notes;
 pub mod pairlink;
 pub mod share;
 pub use pairlink::{pair_link, parse_pair_link, PairLink};
 pub mod sync;
 pub mod update;
+pub mod web;
